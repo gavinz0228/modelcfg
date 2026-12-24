@@ -227,6 +227,7 @@ ${c('bold', '其他')}
   llm-switcher rm <provider>
 
 ${c('bold', 'Agents')}  ${Object.keys(adapters).join(', ')}
+${c('dim', '别名: sw / llms（npm link 后任意一个都能用）')}
 `;
 
 const [cmd, ...args] = process.argv.slice(2);

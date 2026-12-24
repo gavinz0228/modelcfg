@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Switch the LLM provider/model for all your coding agents (pi, codex, opencode, hermes, claude code, openclaw)",
   "type": "module",
-  "bin": { "llm-switcher": "./bin/cli.js" },
+  "bin": { "llm-switcher": "./bin/cli.js", "sw": "./bin/cli.js", "llms": "./bin/cli.js" },
   "scripts": {
     "start": "node server.js"
   }
