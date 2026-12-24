@@ -7,6 +7,9 @@
 ```bash
 npm i -g modelcfg          # → 命令 modelcfg / llms / llm-switcher
 brew install gavinz0228/modelcfg/modelcfg   # Homebrew tap（依赖 node）
+scoop bucket add modelcfg https://github.com/gavinz0228/scoop-modelcfg && scoop install modelcfg
+winget install GavinZ0228.modelcfg          # PR microsoft/winget-pkgs#516666 合并后
+yay -S modelcfg                             # AUR（pkgbuild/ 已备好，待推）
 ```
 
 开发 checkout：`npm link`；起 Web UI：`npm start` → http://localhost:4517

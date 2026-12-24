@@ -1,0 +1,12 @@
+pkgbase = modelcfg
+	pkgdesc = Switch the LLM provider/model for all your coding agents (pi, Codex CLI, OpenCode, Hermes, Claude Code, OpenClaw)
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://github.com/gavinz0228/modelcfg
+	arch = any
+	license = MIT
+	depends = nodejs
+	source = modelcfg-0.1.0.zip::https://github.com/gavinz0228/modelcfg/releases/download/v0.1.0/modelcfg-0.1.0.zip
+	sha256sums = 65343298c49c187594bb50e866346f1cebfd2ec91408659f0f162a6effc70866
+
+pkgname = modelcfg
