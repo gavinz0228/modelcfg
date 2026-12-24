@@ -5,7 +5,8 @@
 ## 安装
 
 ```bash
-npm i -g modelcfg     # 命令 modelcfg / llms / llm-switcher 三选一全能用
+npm i -g modelcfg          # → 命令 modelcfg / llms / llm-switcher
+brew install gavinz0228/modelcfg/modelcfg   # Homebrew tap（依赖 node）
 ```
 
 开发 checkout：`npm link`；起 Web UI：`npm start` → http://localhost:4517

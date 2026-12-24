@@ -19,4 +19,11 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org
       - run: npm install -g npm@latest   # trusted publishing 需要新 npm
-      - run: npm publish --provenance --access public
+      - name: publish (skip if version already on npm)
+        run: |
+          V=$(node -pe "require('./package.json').version")
+          if npm view modelcfg@$V version >/dev/null 2>&1; then
+            echo "modelcfg@$V already published — nothing to do"
+          else
+            npm publish --provenance --access public
+          fi
