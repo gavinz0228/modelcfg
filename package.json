@@ -1,0 +1,9 @@
+{
+  "name": "llm-switcher",
+  "version": "0.1.0",
+  "description": "Switch the LLM provider/model for all your coding agents (pi, codex, opencode, hermes, claude code, openclaw)",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

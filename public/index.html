@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Switcher</title>
+<style>
+  :root {
+    --bg: #0d1117; --card: #161b22; --border: #21262d; --text: #e6edf3;
+    --muted: #8b949e; --accent: #58a6ff; --green: #3fb950; --red: #f85149; --amber: #d29922;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 20px 24px 8px; display: flex; align-items: baseline; gap: 12px; }
+  header h1 { font-size: 20px; margin: 0; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  main { padding: 8px 24px 40px; max-width: 1100px; margin: 0 auto; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 24px 0 10px; }
+
+  .providers { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 999px;
+    cursor: pointer; font-size: 13px; user-select: none;
+  }
+  .chip:hover { border-color: var(--accent); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.ok { background: var(--green); } .dot.bad { background: var(--red); } .dot.loading { background: var(--amber); }
+  .chip.add { border-style: dashed; color: var(--muted); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+  .agent {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .agent .name { font-weight: 600; font-size: 15px; }
+  .agent .path { color: var(--muted); font-size: 11px; font-family: ui-monospace, monospace; word-break: break-all; }
+  .agent .current { font-size: 12px; color: var(--muted); }
+  .agent .current b { color: var(--text); font-weight: 600; }
+  .row { display: flex; gap: 8px; }
+  select, input, button {
+    font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px;
+  }
+  select, input { flex: 1; min-width: 0; }
+  select:focus, input:focus { outline: none; border-color: var(--accent); }
+  button { cursor: pointer; background: #1f6feb; border-color: #1f6feb; color: #fff; font-weight: 600; white-space: nowrap; }
+  button:hover { filter: brightness(1.1); }
+  button.ghost { background: transparent; border-color: var(--border); color: var(--muted); font-weight: 400; }
+  button.ghost:hover { color: var(--text); border-color: var(--muted); }
+  .note { font-size: 12px; color: var(--green); min-height: 0; }
+  .note:empty { display: none; }
+
+  dialog {
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px; width: min(440px, 90vw);
+  }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  dialog h3 { margin: 0 0 14px; font-size: 16px; }
+  dialog .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+  dialog .field label { font-size: 12px; color: var(--muted); }
+  dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: var(--card); border: 1px solid var(--green); border-radius: 10px;
+    padding: 10px 18px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>LLM Switcher</h1>
+  <span class="sub">给所有 agent 一键换 LLM provider / model</span>
+</header>
+<main>
+  <h2>Providers</h2>
+  <div class="providers" id="providers"></div>
+
+  <h2>Agents</h2>
+  <div class="grid" id="agents"></div>
+</main>
+
+<dialog id="provDialog">
+  <h3 id="provTitle">Provider</h3>
+  <div class="field"><label>ID</label><input id="f-id" placeholder="my-provider"></div>
+  <div class="field"><label>Label</label><input id="f-label"></div>
+  <div class="field"><label>Base URL</label><input id="f-baseurl" placeholder="http://localhost:1234/v1"></div>
+  <div class="field"><label>API</label>
+    <select id="f-api"><option value="openai">OpenAI-compatible</option><option value="anthropic">Anthropic</option></select>
+  </div>
+  <div class="field"><label>API Key</label><input id="f-key" type="password" placeholder="sk-..."></div>
+  <div class="actions">
+    <button class="ghost" id="prov-delete">删除</button>
+    <button class="ghost" id="prov-cancel">取消</button>
+    <button id="prov-save">保存</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let STATE = { providers: {}, agents: [] };
+const modelsCache = {}; // pid -> [ids]
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function api(path, method = 'GET', body) {
+  const r = await fetch(path, { method, headers: { 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  return r.json();
+}
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+async function load() {
+  STATE = await api('/api/state');
+  renderProviders();
+  renderAgents();
+  // health-check providers in background
+  for (const pid of Object.keys(STATE.providers)) checkHealth(pid);
+}
+
+async function checkHealth(pid) {
+  const dot = document.querySelector(`.chip[data-pid="${pid}"] .dot`);
+  if (dot) dot.className = 'dot loading';
+  const r = await api('/api/models/' + encodeURIComponent(pid));
+  if (dot) dot.className = 'dot ' + ((r.models && r.models.length) || r.error === undefined ? 'ok' : 'bad');
+  if (r.models) modelsCache[pid] = r.models;
+}
+
+function renderProviders() {
+  const el = $('#providers');
+  el.innerHTML = Object.entries(STATE.providers).map(([pid, p]) =>
+    `<span class="chip" data-pid="${esc(pid)}" onclick="editProvider('${esc(pid)}')">
+       <span class="dot"></span>${esc(p.label || pid)}
+       <span style="color:var(--muted);font-size:11px">${esc(shortUrl(p.baseUrl))}</span>
+     </span>`).join('') +
+    `<span class="chip add" onclick="editProvider(null)">+ 添加 Provider</span>`;
+}
+
+function shortUrl(u) { try { const x = new URL(u); return x.host; } catch { return u; } }
+
+function renderAgents() {
+  const el = $('#agents');
+  el.innerHTML = STATE.agents.map(a => {
+    const cur = a.current;
+    return `<div class="agent" data-agent="${a.id}">
+      <div>
+        <div class="name">${esc(a.label)}</div>
+        <div class="path">${esc(a.configPath)}</div>
+      </div>
+      <div class="current">当前：${cur
+        ? `<b>${esc(cur.provider || '?')} / ${esc(cur.model || '?')}</b>`
+        : '<span style="color:var(--amber)">未设置</span>'}</div>
+      <div class="row">
+        <select id="sel-p-${a.id}" onchange="onProviderChange('${a.id}')"></select>
+        <select id="sel-m-${a.id}"></select>
+      </div>
+      <div class="row">
+        <button style="flex:1" onclick="doSwitch('${a.id}')">切换</button>
+        <button class="ghost" onclick="refreshModels('${a.id}')" title="重新拉取模型列表">↻</button>
+      </div>
+      <div class="note" id="note-${a.id}"></div>
+    </div>`;
+  }).join('');
+  for (const a of STATE.agents) {
+    fillProviderSelect(a.id, a.current?.provider);
+    onProviderChange(a.id);
+  }
+}
+
+function fillProviderSelect(agentId, selected) {
+  const sel = $(`#sel-p-${agentId}`);
+  sel.innerHTML = Object.entries(STATE.providers)
+    .map(([pid, p]) => `<option value="${esc(pid)}"${pid === selected ? ' selected' : ''}>${esc(p.label || pid)}</option>`)
+    .join('');
+}
+
+async function onProviderChange(agentId, keepModel) {
+  const pid = $(`#sel-p-${agentId}`).value;
+  const selM = $(`#sel-m-${agentId}`);
+  const prev = keepModel || selM.value;
+  selM.innerHTML = '<option>…加载中</option>';
+  if (!modelsCache[pid]) {
+    const r = await api('/api/models/' + encodeURIComponent(pid));
+    modelsCache[pid] = r.models || [];
+  }
+  const models = modelsCache[pid] || [];
+  if (!models.length) {
+    selM.innerHTML = '<option value="">（拉取失败，可手输）</option>';
+    selM.insertAdjacentHTML('afterend', '');
+    // allow manual entry: turn into editable via prompt fallback
+    selM.dataset.manual = '1';
+  } else {
+    selM.innerHTML = models.map(m => `<option value="${esc(m)}"${m === prev ? ' selected' : ''}>${esc(m)}</option>`).join('');
+    delete selM.dataset.manual;
+  }
+}
+
+async function refreshModels(agentId) {
+  const pid = $(`#sel-p-${agentId}`).value;
+  delete modelsCache[pid];
+  modelCacheBust(pid);
+  await onProviderChange(agentId);
+}
+async function modelCacheBust(pid) { await api('/api/models/' + encodeURIComponent(pid)); }
+
+async function doSwitch(agentId) {
+  const pid = $(`#sel-p-${agentId}`).value;
+  let model = $(`#sel-m-${agentId}`).value;
+  if ($(`#sel-m-${agentId}`).dataset.manual) {
+    model = prompt('模型 ID：', model || '');
+    if (!model) return;
+  }
+  const r = await api(`/api/agents/${agentId}/switch`, 'POST', { provider: pid, model });
+  const note = $(`#note-${agentId}`);
+  if (r.ok) {
+    note.textContent = '✓ ' + (r.note || '');
+    toast(`${agentId} → ${pid} / ${model}`);
+    // update current display
+    const card = document.querySelector(`.agent[data-agent="${agentId}"] .current`);
+    if (card && r.current) card.innerHTML = `当前：<b>${esc(r.current.provider)} / ${esc(r.current.model)}</b>`;
+  } else {
+    note.textContent = '✗ ' + (r.error || 'failed');
+  }
+}
+
+// ----- provider dialog -----
+let editingPid = null;
+function editProvider(pid) {
+  editingPid = pid;
+  const p = pid ? STATE.providers[pid] : null;
+  $('#provTitle').textContent = pid ? '编辑 Provider' : '添加 Provider';
+  $('#f-id').value = pid || ''; $('#f-id').disabled = !!pid;
+  $('#f-label').value = p?.label || '';
+  $('#f-baseurl').value = p?.baseUrl || '';
+  $('#f-api').value = p?.api || 'openai';
+  $('#f-key').value = p?.key || '';
+  $('#prov-delete').style.display = pid && !['ollama','lmstudio','omlx','anthropic','openai','deepseek','minimax','nvidia'].includes(pid) ? '' : 'none';
+  $('#provDialog').showModal();
+}
+$('#prov-cancel').onclick = () => $('#provDialog').close();
+$('#prov-save').onclick = async () => {
+  const pid = ($(`#f-id`).value || ($('#f-label').value || '').toLowerCase()).trim().replace(/\s+/g, '-');
+  if (!pid) return toast('需要 ID 或 Label');
+  await api('/api/providers/' + encodeURIComponent(pid), 'PUT', {
+    label: $('#f-label').value || pid,
+    baseUrl: $('#f-baseurl').value.trim(),
+    api: $('#f-api').value,
+    key: $('#f-key').value.trim(),
+  });
+  $('#provDialog').close();
+  delete modelsCache[pid];
+  await load();
+  toast('Provider 已保存');
+};
+$('#prov-delete').onclick = async () => {
+  await api('/api/providers/' + encodeURIComponent(editingPid), 'DELETE');
+  $('#provDialog').close();
+  await load();
+};
+
+load();
+</script>
+</body>
+</html>
