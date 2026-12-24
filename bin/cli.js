@@ -41,12 +41,16 @@ function askLine(question) {
   });
 }
 
-function pick(title, items, { prefilter = '' } = {}) {
+function pick(title, items, { prefilter = '', selected = null } = {}) {
+  const keyOf = it => (typeof it === 'string' ? it : it.id);
   return new Promise((resolve) => {
     if (!process.stdin.isTTY) {
       // non-TTY: numbered list
       console.log(title);
-      items.forEach((it, i) => console.log(`  ${i + 1}) ${typeof it === 'string' ? it : it.label}`));
+      items.forEach((it, i) => {
+        const mark = selected != null && keyOf(it) === selected ? c('cyan', '  ← current') : '';
+        console.log(`  ${i + 1}) ${typeof it === 'string' ? it : it.label}${mark}`);
+      });
       askLine('> ').then(a => { const n = Number(a ?? '') - 1; resolve(items[n] ?? null); });
       return;
     }
@@ -55,6 +59,10 @@ function pick(title, items, { prefilter = '' } = {}) {
       const s = (typeof it === 'string' ? it : it.label).toLowerCase();
       return s.includes(query.toLowerCase());
     });
+    if (selected != null) {
+      const si = filtered().findIndex(it => keyOf(it) === selected);
+      if (si >= 0) idx = si;
+    }
     const draw = () => {
       const list = filtered();
       idx = Math.min(idx, Math.max(0, list.length - 1));
@@ -131,6 +139,7 @@ const doSwitch = (agentId, pid, model) => {
   const prov = state.providers[pid];
   const note = a.apply(pid, model, prov);
   console.log(`  ${c('green', '✓')} ${a.label} → ${c('cyan', pid)} / ${model} ${c('dim', '(' + note + ')')}`);
+  console.log(`    ${c('dim', '→ ' + a.configPath)}`);
 };
 
 function printAgents() {
@@ -213,6 +222,9 @@ async function switchAgent(agentId, args = []) {
   if (AGENT_ALIASES[agentId]) agentId = AGENT_ALIASES[agentId];
   const a = adapters[agentId];
   if (!a) throw new Error(`unknown agent: ${agentId}`);
+  const cur = a.read();
+  console.log(`  ${c('bold', a.label)} ${c('dim', a.configPath)}`);
+  console.log(`  ${c('dim', '当前: ' + (cur ? cur.provider + ' / ' + cur.model : '(未设置)'))}`);
   let pid, model;
   const tok = args.find(x => x);
   if (tok?.includes('/')) {
@@ -229,7 +241,7 @@ async function switchAgent(agentId, args = []) {
   }
   if (!pid) {
     const items = Object.keys(state.providers).map(p => ({ id: p, label: `${p} — ${state.providers[p].label}` }));
-    const sel = await pick('选 Provider', items);
+    const sel = await pick('选 Provider', items, { selected: cur?.provider });
     if (!sel) return;
     pid = sel.id;
   }
@@ -249,7 +261,7 @@ async function switchAgent(agentId, args = []) {
   } else {
     const list = (await fetchModels(pid)) || [];
     if (list.length) {
-      const sel = await pick(`选 Model（${pid}）`, list);
+      const sel = await pick(`选 Model（${pid}）`, list, { selected: cur?.model });
       if (!sel) return;
       model = sel;
     }
