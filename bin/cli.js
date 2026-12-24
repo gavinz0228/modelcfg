@@ -161,6 +161,7 @@ function printKeys() {
 // ---------- flows ----------
 
 async function switchAgent(agentId, args = []) {
+  if (AGENT_ALIASES[agentId]) agentId = AGENT_ALIASES[agentId];
   const a = adapters[agentId];
   if (!a) throw new Error(`unknown agent: ${agentId}`);
   let pid, model;
@@ -251,6 +252,13 @@ ${c('dim', '别名: llms（npm link 后与 llm-switcher 等价）')}
 const [cmd, ...args] = process.argv.slice(2);
 const VERBS = new Set(['ls', 'list', 'providers', 'ps', 'models', 'keys', 'key', 'set-key', 'key-rm', 'unset-key', 'use', 'use-all', 'set', 'add', 'rm', 'remove', 'help', '-h', '--help']);
 
+// agent aliases: short form accepts these too (alias → adapter key)
+const AGENT_ALIASES = { cc: 'claude', 'claude-code': 'claude', 'codex-cli': 'codex', 'open-code': 'opencode', claw: 'openclaw' };
+
+// verbs win over agent names in dispatch — surface any shadowing agents
+const shadowed = Object.keys(adapters).filter(a => VERBS.has(a));
+if (shadowed.length) console.error(c('amber', `⚠ agent 名被同名命令遮蔽（命令优先）: ${shadowed.join(', ')}`));
+
 try {
   if (!cmd || cmd === 'help' || cmd === '-h' || cmd === '--help') {
     if (!cmd) await interactive(); else console.log(HELP);
@@ -326,7 +334,7 @@ try {
     delete state.providers[args[0]];
     saveState();
     console.log(`  ${c('green', '✓')} removed ${args[0]}`);
-  } else if (adapters[cmd] || cmd === 'all') {
+  } else if (adapters[cmd] || cmd === 'all' || AGENT_ALIASES[cmd]) {
     // short form: llm-switcher pi omlx/qwen4  ·  llm-switcher all omlx/qwen4
     if (cmd === 'all') {
       const tok = args.find(x => x);
