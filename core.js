@@ -19,6 +19,7 @@ const PRESETS = {
   deepseek: { label: 'DeepSeek',         baseUrl: 'https://api.deepseek.com/v1', api: 'openai',  key: '' },
   minimax:  { label: 'MiniMax',          baseUrl: 'https://api.minimax.io/v1',  api: 'openai',   key: '' },
   nvidia:   { label: 'NVIDIA NIM',       baseUrl: 'https://integrate.api.nvidia.com/v1', api: 'openai', key: '' },
+  'openai-codex': { label: 'OpenAI Codex (OAuth)', baseUrl: 'https://chatgpt.com/backend-api/codex', api: 'openai', key: '' },
 };
 
 function loadState() {
@@ -32,6 +33,11 @@ if (!state || !state.providers) {
   fs.mkdirSync(STATE_DIR, { recursive: true });
   saveState();
 }
+// merge any presets added since last run (never overwrite user edits)
+for (const [k, v] of Object.entries(PRESETS)) {
+  if (!state.providers[k]) state.providers[k] = structuredClone(v);
+}
+saveState();
 
 // ---------- helpers ----------
 

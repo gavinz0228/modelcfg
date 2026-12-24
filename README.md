@@ -14,17 +14,19 @@ npm start          # → http://localhost:4517
 不需要起服务，直接读写同一套配置文件：
 
 ```bash
-node bin/cli.js ls                              # 所有 agent 当前模型
-node bin/cli.js providers                       # provider 列表
-node bin/cli.js models omlx                     # 拉模型列表
-node bin/cli.js use pi omlx Qwen4-35B-A3B-oQ4e-mtp
-node bin/cli.js use codex deepseek/deepseek-chat
-node bin/cli.js use-all ollama qwen3:32b        # 全部 agent 一起切
-node bin/cli.js set nvidia key=nvapi-xxx        # 新增/更新 provider
-node bin/cli.js rm testprov
+llm-switcher                          # 交互：方向键选 agent → provider → model
+llm-switcher pi                       # 交互选 pi 的 provider/model
+llm-switcher pi omlx/qwen4            # 直接切，模型名模糊匹配
+llm-switcher pi deepseek              # 选 provider 后交互选 model
+llm-switcher all omlx/qwen4           # 六个 agent 一起切
+llm-switcher ls                       # 所有 agent 当前模型
+llm-switcher providers                # provider 列表
+llm-switcher models omlx              # 拉模型列表
+llm-switcher set nvidia key=nvapi-xxx # 新增/更新 provider
+llm-switcher rm testprov
 ```
 
-全局安装：`npm link` 之后可直接 `llm-switcher ...`。
+全局安装：`npm link` 之后可直接 `llm-switcher ...`（或 `node bin/cli.js`）。
 
 ## 管理的 Agent
 

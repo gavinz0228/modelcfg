@@ -1,150 +1,300 @@
 #!/usr/bin/env node
-// llm-switcher CLI — same engine as the web app, no server needed.
+// llm-switcher CLI — interactive picker + short commands. No server needed.
+import readline from 'node:readline';
+import fs from 'node:fs';
 import {
   state, saveState, adapters, agentStatus,
-  fetchModels, sanitizeId, PRESETS,
+  fetchModels, sanitizeId,
 } from '../core.js';
 
 const C = {
-  reset: '\x1b[0m', dim: '\x1b[2m', bold: '\x1b[1m',
+  reset: '\x1b[0m', dim: '\x1b[2m', bold: '\x1b[1m', rev: '\x1b[7m',
   green: '\x1b[32m', red: '\x1b[31m', amber: '\x1b[33m', cyan: '\x1b[36m',
 };
 const c = (k, s) => C[k] + s + C.reset;
 
-const HELP = `
-${c('bold', 'llm-switcher')} — 给所有 agent 换 LLM provider/model
+// ---------- interactive picker (zero deps, arrow keys + type-to-filter) ----------
 
-${c('bold', '用法')}
-  llm-switcher ls                          列出所有 agent 及当前模型
-  llm-switcher providers                   列出 providers（含 key 状态）
-  llm-switcher models <provider>           拉取 provider 的模型列表
-  llm-switcher use <agent> <provider> <model>     切换单个 agent
-  llm-switcher use <agent> <provider>/<model>     同上（简写）
-  llm-switcher use-all <provider> <model>  所有 agent 一起切
-  llm-switcher set <provider> [k=v ...]    新增/更新 provider
-                         label=<l> url=<baseUrl> key=<k> api=<openai|anthropic>
-  llm-switcher rm <provider>               删除 provider
+let RL = null;
+function getRL() { if (!RL) RL = readline.createInterface({ input: process.stdin }); return RL; }
 
-${c('bold', 'Agents')}  ${Object.keys(adapters).join(', ')}
-${c('bold', '示例')}
-  llm-switcher use pi omlx Qwen4-35B-A3B-oQ4e-mtp
-  llm-switcher use codex deepseek deepseek-chat
-  llm-switcher use-all ollama qwen3:32b
-  llm-switcher set nvidia key=nvapi-xxx url=https://integrate.api.nvidia.com/v1
-`;
-
-function fail(msg) { console.error(c('red', '✗ ' + msg)); process.exit(1); }
-
-function currentStr(cur) {
-  return cur ? `${c('cyan', cur.provider || '?')} / ${cur.model || '?'}` : c('amber', '(未设置)');
+// non-TTY: slurp all of stdin synchronously into a line queue (pipes deliver
+// everything at once; readline would drop lines nobody is listening for yet)
+const LINEQ = [];
+if (!process.stdin.isTTY) {
+  const buf = Buffer.alloc(65536);
+  let n, input = '';
+  while ((n = fs.readSync(0, buf, 0, 65536)) > 0) input += buf.toString('utf8', 0, n);
+  const lines = input.split('\n');
+  if (lines.at(-1) === '') lines.pop();
+  LINEQ.push(...lines);
 }
 
+// one line of input: queue first, then readline (TTY), else EOF
+function askLine(question) {
+  return new Promise(res => {
+    if (LINEQ.length) return res(LINEQ.shift());
+    if (!process.stdin.isTTY) return res(null);
+    const rl = getRL();
+    rl.once('close', () => res(null));
+    rl.question(question, a => res(a.trim()));
+  });
+}
+
+function pick(title, items, { prefilter = '' } = {}) {
+  return new Promise((resolve) => {
+    if (!process.stdin.isTTY) {
+      // non-TTY: numbered list
+      console.log(title);
+      items.forEach((it, i) => console.log(`  ${i + 1}) ${typeof it === 'string' ? it : it.label}`));
+      askLine('> ').then(a => { const n = Number(a ?? '') - 1; resolve(items[n] ?? null); });
+      return;
+    }
+    let idx = 0, query = prefilter, printed = 0;
+    const filtered = () => items.filter(it => {
+      const s = (typeof it === 'string' ? it : it.label).toLowerCase();
+      return s.includes(query.toLowerCase());
+    });
+    const draw = () => {
+      const list = filtered();
+      idx = Math.min(idx, Math.max(0, list.length - 1));
+      const MAX = 12;
+      let start = Math.max(0, idx - MAX + 1);
+      if (start + MAX > list.length) start = Math.max(0, list.length - MAX);
+      const lines = [
+        `${c('bold', title)} ${c('dim', `(↑↓ 选择 · 输入过滤 · Enter 确认 · Esc 取消)` + (list.length > MAX ? ` · ${start + 1}-${Math.min(start + MAX, list.length)}/${list.length}` : ''))}`,
+        query ? `${c('cyan', '· ')}${query}${c('dim', '▏')}` : c('dim', '输入过滤…'),
+        ...list.slice(start, start + MAX).map((it, i) => {
+          const label = typeof it === 'string' ? it : it.label;
+          const cur = start + i === idx;
+          return (cur ? c('rev', ' ' + label.padEnd(40) + ' ') : '   ' + label);
+        }),
+      ];
+      if (printed) process.stdout.write(`\x1b[${printed}A`);
+      for (const l of lines) process.stdout.write('\x1b[2K' + l + '\n');
+      printed = lines.length;
+      process.stdout.write('\x1b[K');
+    };
+    const cleanup = (val) => {
+      process.stdin.setRawMode(false);
+      process.stdin.off('data', onKey);
+      process.stdout.write(`\x1b[${printed}A\x1b[J`);
+      resolve(val);
+    };
+    const onKey = (buf) => {
+      const s = buf.toString();
+      if (s === '\x03' || s === '\x1b' || s === '\x07') return cleanup(null);          // esc / ctrl-c
+      if (s === '\r' || s === '\n') { const list = filtered(); return cleanup(list[idx] ?? null); }
+      if (s === '\x1b[A' || s === '\x10') return (idx = Math.max(0, idx - 1), draw());  // up
+      if (s === '\x1b[B' || s === '\x0e') return (idx = Math.min(filtered().length - 1, idx + 1), draw()); // down
+      if (s === '\x7f' || s === '\b') return (query = query.slice(0, -1), idx = 0, draw()); // backspace
+      if (s === '\x15') return (query = '', idx = 0, draw());                            // ctrl-u
+      if (s >= ' ' && s !== '\x7f') { query += s; idx = 0; draw(); }
+    };
+    process.stdin.setRawMode(true);
+    process.stdin.on('data', onKey);
+    draw();
+  });
+}
+
+function ask(question) {
+  return askLine(question).then(a => a ?? '');
+}
+
+// ---------- matching helpers ----------
+
+function fuzzyOne(query, list) {
+  const q = query.toLowerCase();
+  const exact = list.find(m => m.toLowerCase() === q);
+  if (exact) return exact;
+  const prefix = list.filter(m => m.toLowerCase().startsWith(q));
+  if (prefix.length === 1) return prefix[0];
+  const sub = list.filter(m => m.toLowerCase().includes(q));
+  if (sub.length === 1) return sub[0];
+  return null;
+}
+
+function fuzzyProvider(query) {
+  const ids = Object.keys(state.providers);
+  const q = query.toLowerCase();
+  const exact = ids.find(p => p === q);
+  if (exact) return exact;
+  const hits = ids.filter(p => p.startsWith(q) || (state.providers[p].label || '').toLowerCase().includes(q) || p.includes(q));
+  if (hits.length === 1) return hits[0];
+  return hits.length > 1 ? hits : null;
+}
+
+// ---------- output ----------
+
+const doSwitch = (agentId, pid, model) => {
+  const a = adapters[agentId];
+  const prov = state.providers[pid];
+  const note = a.apply(pid, model, prov);
+  console.log(`  ${c('green', '✓')} ${a.label} → ${c('cyan', pid)} / ${model} ${c('dim', '(' + note + ')')}`);
+};
+
 function printAgents() {
-  const rows = agentStatus();
-  const w = Math.max(...rows.map(r => r.label.length));
-  for (const r of rows) {
-    console.log(`  ${c('bold', r.label.padEnd(w))}  ${c('dim', r.configPath)}`);
-    console.log(`  ${' '.repeat(w)}  当前: ${currentStr(r.current)}`);
+  for (const r of agentStatus()) {
+    const cur = r.current ? `${c('cyan', r.current.provider || '?')} / ${r.current.model || '?'}` : c('amber', '(未设置)');
+    console.log(`  ${c('bold', r.label.padEnd(11))} ${cur}`);
   }
 }
 
 function printProviders() {
-  const w = Math.max(...Object.keys(state.providers).map(k => k.length));
   for (const [pid, p] of Object.entries(state.providers)) {
-    const key = p.key ? c('green', 'key✓') : c('dim', 'no key');
-    console.log(`  ${c('bold', pid.padEnd(w))}  ${p.label}  ${c('dim', p.baseUrl)}  ${key}`);
+    console.log(`  ${c('bold', pid.padEnd(10))} ${p.label}  ${c('dim', p.baseUrl)}  ${p.key ? c('green', 'key✓') : c('dim', 'no key')}`);
   }
 }
 
-async function cmdModels(pid) {
-  if (!state.providers[pid]) fail(`unknown provider: ${pid}（llm-switcher providers 查看）`);
-  const models = await fetchModels(pid);
-  const err = models.length === 0 ? '（拉取失败或为空）' : '';
-  if (err) console.error(c('amber', err));
-  for (const m of models) console.log('  ' + m);
-  if (models.length) console.error(c('dim', `${models.length} models`));
-}
+// ---------- flows ----------
 
-function resolveTarget(args) {
-  // use <agent> <provider> <model>  OR  use <agent> <provider>/<model>
-  if (args.length === 2) {
-    const [provider, ...rest] = args[1].split('/');
-    if (!rest.length) fail('格式: use <agent> <provider> <model> 或 <provider>/<model>');
-    return [args[0], provider, rest.join('/')];
-  }
-  if (args.length === 3) return args;
-  fail('格式: use <agent> <provider> <model>');
-}
-
-function doSwitch(agentId, pid, model) {
+async function switchAgent(agentId, args = []) {
   const a = adapters[agentId];
-  if (!a) fail(`unknown agent: ${agentId}（可用: ${Object.keys(adapters).join(', ')}）`);
-  const prov = state.providers[pid];
-  if (!prov) fail(`unknown provider: ${pid}`);
-  const note = a.apply(pid, model, prov);
-  console.log(`  ${c('green', '✓')} ${a.label} → ${c('cyan', pid)} / ${model} ${c('dim', '(' + note + ')')}`);
+  if (!a) throw new Error(`unknown agent: ${agentId}`);
+  let pid, model;
+  const tok = args.find(x => x);
+  if (tok?.includes('/')) {
+    const i = tok.lastIndexOf('/');
+    pid = tok.slice(0, i); model = tok.slice(i + 1);
+  } else if (tok) {
+    pid = tok; model = args.filter(x => x)[1];
+  }
+  if (pid) {
+    const hit = fuzzyProvider(pid);
+    if (Array.isArray(hit)) pid = await pick('Provider', hit.map(p => ({ id: p, label: `${p} — ${state.providers[p].label}` })), {}).then(x => x?.id);
+    else if (hit) pid = hit;
+    else pid = null;
+  }
+  if (!pid) {
+    const items = Object.keys(state.providers).map(p => ({ id: p, label: `${p} — ${state.providers[p].label}` }));
+    const sel = await pick('选 Provider', items);
+    if (!sel) return;
+    pid = sel.id;
+  }
+  if (!state.providers[pid]) throw new Error(`unknown provider: ${pid}`);
+
+  if (model) {
+    const list = (await fetchModels(pid)) || [];
+    if (list.length) {
+      const hit = fuzzyOne(model, list);
+      if (hit) model = hit;
+      else {
+        const sel = await pick(`Model（${pid}，无精确匹配，选一个）`, list, { prefilter: model });
+        if (!sel) return;
+        model = sel;
+      }
+    }
+  } else {
+    const list = (await fetchModels(pid)) || [];
+    if (list.length) {
+      const sel = await pick(`选 Model（${pid}）`, list);
+      if (!sel) return;
+      model = sel;
+    }
+  }
+  if (!model) model = await ask('Model id: ');
+  if (!model) return;
+  doSwitch(agentId, pid, model);
 }
 
-// ---------- main ----------
+async function interactive() {
+  const agentItems = Object.entries(adapters).map(([id, a]) => {
+    const cur = adapters[id].read?.();
+    return { id, label: `${a.label}${cur ? c('dim', '  ·  ' + (cur.provider + '/' + cur.model)) : ''}` };
+  });
+  const agent = await pick('选 Agent', agentItems);
+  if (!agent) return;
+  await switchAgent(agent.id, []);
+}
+
+// ---------- commands ----------
+
+const HELP = `
+${c('bold', 'llm-switcher')} — 给所有 agent 换 LLM provider/model
+
+${c('bold', '短命令（推荐）')}
+  llm-switcher                          交互选择：agent → provider → model
+  llm-switcher pi                       交互选 pi 的 provider/model
+  llm-switcher pi omlx/qwen4            直接切（模型名模糊匹配）
+  llm-switcher pi deepseek              选 provider 后交互选 model
+  llm-switcher all omlx/qwen4           所有 agent 一起切
+
+${c('bold', '其他')}
+  llm-switcher ls                       列出 agent 及当前模型
+  llm-switcher providers                列出 providers
+  llm-switcher models <provider>        拉模型列表
+  llm-switcher set <pid> url=.. key=.. label=.. api=..
+  llm-switcher rm <provider>
+
+${c('bold', 'Agents')}  ${Object.keys(adapters).join(', ')}
+`;
 
 const [cmd, ...args] = process.argv.slice(2);
+const VERBS = new Set(['ls', 'list', 'providers', 'ps', 'models', 'use', 'use-all', 'set', 'rm', 'remove', 'help', '-h', '--help']);
 
-switch (cmd) {
-  case undefined: case 'help': case '-h': case '--help':
-    console.log(HELP); break;
-
-  case 'ls': case 'list':
-    printAgents(); break;
-
-  case 'providers': case 'ps':
-    printProviders(); break;
-
-  case 'models':
-    if (!args[0]) fail('用法: models <provider>');
-    await cmdModels(args[0]); break;
-
-  case 'use': {
-    const [agentId, pid, model] = resolveTarget(args);
-    doSwitch(agentId, pid, model); break;
-  }
-
-  case 'use-all': {
-    if (args.length < 2) fail('用法: use-all <provider> <model>');
-    const [pid, model] = args[1].includes('/') ? args[1].split(/\/(?=[^/]+$)/) : args;
-    for (const agentId of Object.keys(adapters)) doSwitch(agentId, pid, model);
-    break;
-  }
-
-  case 'set': {
-    if (!args[0]) fail('用法: set <provider> [label=.. url=.. key=.. api=..]');
+try {
+  if (!cmd || cmd === 'help' || cmd === '-h' || cmd === '--help') {
+    if (!cmd) await interactive(); else console.log(HELP);
+  } else if (cmd === 'ls' || cmd === 'list') {
+    printAgents();
+  } else if (cmd === 'providers' || cmd === 'ps') {
+    printProviders();
+  } else if (cmd === 'models') {
+    const pid = args[0];
+    if (!pid) throw new Error('用法: models <provider>');
+    const list = (await fetchModels(pid)) || [];
+    list.forEach(m => console.log('  ' + m));
+    console.error(c('dim', `${list.length} models`));
+  } else if (cmd === 'use' || cmd === 'use-all') {
+    if (cmd === 'use-all') {
+      const tok = args.find(x => x);
+      if (!tok) throw new Error('用法: use-all <provider>/<model>');
+      const i = tok.lastIndexOf('/');
+      const [pid, model] = i > 0 ? [tok.slice(0, i), tok.slice(i + 1)] : args;
+      for (const agentId of Object.keys(adapters)) doSwitch(agentId, pid, model);
+    } else {
+      const [agentId, ...rest] = args;
+      if (!agentId) throw new Error('用法: use <agent> <provider>/<model>');
+      await switchAgent(agentId, rest);
+    }
+  } else if (cmd === 'set') {
+    if (!args[0]) throw new Error('用法: set <provider> [label=.. url=.. key=.. api=..]');
     const pid = sanitizeId(args[0]);
     const p = { ...(state.providers[pid] || { api: 'openai', key: '' }) };
     for (const kv of args.slice(1)) {
       const i = kv.indexOf('=');
-      if (i < 1) fail('键值对格式: key=value');
+      if (i < 1) throw new Error('键值对格式: key=value');
       const [k, v] = [kv.slice(0, i), kv.slice(i + 1)];
       if (k === 'label') p.label = v;
-      else if (k === 'url' || k === 'baseurl' || k === 'baseUrl') p.baseUrl = v;
+      else if (/^url$/i.test(k)) p.baseUrl = v;
       else if (k === 'key') p.key = v;
       else if (k === 'api') p.api = v;
-      else fail(`未知字段: ${k}（可用 label/url/key/api）`);
+      else throw new Error(`未知字段: ${k}`);
     }
     p.label = p.label || pid;
     state.providers[pid] = p;
     saveState();
-    console.log(`  ${c('green', '✓')} provider ${c('bold', pid)} saved: ${p.label} ${c('dim', p.baseUrl || '')}`);
-    break;
-  }
-
-  case 'rm': case 'remove': {
-    if (!args[0]) fail('用法: rm <provider>');
-    if (!state.providers[args[0]]) fail(`unknown provider: ${args[0]}`);
+    console.log(`  ${c('green', '✓')} ${c('bold', pid)} saved`);
+  } else if (cmd === 'rm' || cmd === 'remove') {
+    if (!state.providers[args[0]]) throw new Error(`unknown provider: ${args[0]}`);
     delete state.providers[args[0]];
     saveState();
     console.log(`  ${c('green', '✓')} removed ${args[0]}`);
-    break;
+  } else if (adapters[cmd] || cmd === 'all') {
+    // short form: llm-switcher pi omlx/qwen4  ·  llm-switcher all omlx/qwen4
+    if (cmd === 'all') {
+      const tok = args.find(x => x);
+      if (!tok?.includes('/')) throw new Error('用法: all <provider>/<model>');
+      const i = tok.lastIndexOf('/');
+      const [pid, model] = [tok.slice(0, i), tok.slice(i + 1)];
+      for (const agentId of Object.keys(adapters)) doSwitch(agentId, pid, model);
+    } else {
+      await switchAgent(cmd, args);
+    }
+  } else {
+    throw new Error(`unknown command: ${cmd}（llm-switcher help）`);
   }
-
-  default:
-    fail(`unknown command: ${cmd}（help 查看用法）`);
+} catch (e) {
+  console.error(c('red', '✗ ' + e.message));
+  process.exitCode = 1;
 }
