@@ -26,8 +26,7 @@ jobs:
       - name: inject blob
         run: |
           npm i -g postject
-          $fuse = node -pe "require('crypto').createHash('sha256').update(process.version).digest('hex')"
-          postject modelcfg.exe NODE_SEA_BLOB sea.prep.js --sentinel-fuse NODE_SEA_FUSE_$fuse
+          postject modelcfg.exe NODE_SEA_BLOB sea.prep.js --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
       - name: release asset
         env:
           GH_TOKEN: ${{ github.token }}
