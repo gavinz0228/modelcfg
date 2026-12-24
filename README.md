@@ -14,16 +14,20 @@ npm start          # → http://localhost:4517
 不需要起服务，直接读写同一套配置文件：
 
 ```bash
-llm-switcher                          # 交互：方向键选 agent → provider → model
-llm-switcher pi                       # 交互选 pi 的 provider/model
-llm-switcher pi omlx/qwen4            # 直接切，模型名模糊匹配
-llm-switcher pi deepseek              # 选 provider 后交互选 model
-llm-switcher all omlx/qwen4           # 六个 agent 一起切
-llm-switcher ls                       # 所有 agent 当前模型
-llm-switcher providers                # provider 列表
-llm-switcher models omlx              # 拉模型列表
-llm-switcher set nvidia key=nvapi-xxx # 新增/更新 provider
-llm-switcher rm testprov
+llms                          # 交互：方向键选 agent → provider → model
+llms pi                       # 交互选 pi 的 provider/model
+llms pi omlx/qwen4            # 直接切，模型名模糊匹配
+llms all omlx/qwen4           # 六个 agent 一起切
+
+llms keys                     # 列出所有 provider 的 key（掩码）
+llms key nvidia nvapi-xxx     # 设置/更新 API key（不给值则交互输入）
+llms key-rm nvidia            # 清除 key
+
+llms providers                # provider 列表
+llms models [provider]        # 列模型（不给 provider 则交互选）
+llms add myprov url=http://.. key=.. label=..   # 新增 provider
+llms rm myprov
+llms ls                       # 所有 agent 当前模型
 ```
 
 全局安装：`npm link` 之后可直接 `llm-switcher ...`，别名 `llms` 等价（如 `llms pi omlx/qwen4`）。

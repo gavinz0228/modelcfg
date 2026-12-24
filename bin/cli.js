@@ -146,6 +146,18 @@ function printProviders() {
   }
 }
 
+function maskKey(k) {
+  if (!k) return c('dim', 'no key');
+  return k.length <= 12 ? c('green', k) : c('green', k.slice(0, 6) + '…' + k.slice(-4) + c('dim', ` (${k.length})`));
+}
+
+function printKeys() {
+  const w = Math.max(...Object.keys(state.providers).map(k => k.length));
+  for (const [pid, p] of Object.entries(state.providers)) {
+    console.log(`  ${c('bold', pid.padEnd(w))}  ${p.label.padEnd(24)}  ${maskKey(p.key)}`);
+  }
+}
+
 // ---------- flows ----------
 
 async function switchAgent(agentId, args = []) {
@@ -212,26 +224,32 @@ async function interactive() {
 const HELP = `
 ${c('bold', 'llm-switcher')} — 给所有 agent 换 LLM provider/model
 
-${c('bold', '短命令（推荐）')}
+${c('bold', '模型（agent → provider/model）')}
   llm-switcher                          交互选择：agent → provider → model
   llm-switcher pi                       交互选 pi 的 provider/model
   llm-switcher pi omlx/qwen4            直接切（模型名模糊匹配）
   llm-switcher pi deepseek              选 provider 后交互选 model
   llm-switcher all omlx/qwen4           所有 agent 一起切
 
-${c('bold', '其他')}
-  llm-switcher ls                       列出 agent 及当前模型
+${c('bold', 'API keys')}
+  llm-switcher keys                     列出所有 provider 的 key（掩码）
+  llm-switcher key <provider> [key]     设置/更新 key（不给值则交互输入，空=清除）
+  llm-switcher key-rm <provider>        清除 key
+
+${c('bold', 'Providers / 模型列表')}
   llm-switcher providers                列出 providers
-  llm-switcher models <provider>        拉模型列表
-  llm-switcher set <pid> url=.. key=.. label=.. api=..
-  llm-switcher rm <provider>
+  llm-switcher models [provider]        列模型（不给 provider 则交互选）
+  llm-switcher add <pid> [url=.. label=.. key=.. api=..]   新增 provider
+  llm-switcher set <pid> [同上]          更新 provider
+  llm-switcher rm <provider>            删除 provider
+  llm-switcher ls                       列出 agent 及当前模型
 
 ${c('bold', 'Agents')}  ${Object.keys(adapters).join(', ')}
 ${c('dim', '别名: llms（npm link 后与 llm-switcher 等价）')}
 `;
 
 const [cmd, ...args] = process.argv.slice(2);
-const VERBS = new Set(['ls', 'list', 'providers', 'ps', 'models', 'use', 'use-all', 'set', 'rm', 'remove', 'help', '-h', '--help']);
+const VERBS = new Set(['ls', 'list', 'providers', 'ps', 'models', 'keys', 'key', 'set-key', 'key-rm', 'unset-key', 'use', 'use-all', 'set', 'add', 'rm', 'remove', 'help', '-h', '--help']);
 
 try {
   if (!cmd || cmd === 'help' || cmd === '-h' || cmd === '--help') {
@@ -240,25 +258,40 @@ try {
     printAgents();
   } else if (cmd === 'providers' || cmd === 'ps') {
     printProviders();
-  } else if (cmd === 'models') {
+  } else if (cmd === 'keys' || cmd === 'key-list') {
+    printKeys();
+  } else if (cmd === 'key' || cmd === 'set-key') {
     const pid = args[0];
-    if (!pid) throw new Error('用法: models <provider>');
-    const list = (await fetchModels(pid)) || [];
-    list.forEach(m => console.log('  ' + m));
-    console.error(c('dim', `${list.length} models`));
-  } else if (cmd === 'use' || cmd === 'use-all') {
-    if (cmd === 'use-all') {
-      const tok = args.find(x => x);
-      if (!tok) throw new Error('用法: use-all <provider>/<model>');
-      const i = tok.lastIndexOf('/');
-      const [pid, model] = i > 0 ? [tok.slice(0, i), tok.slice(i + 1)] : args;
-      for (const agentId of Object.keys(adapters)) doSwitch(agentId, pid, model);
-    } else {
-      const [agentId, ...rest] = args;
-      if (!agentId) throw new Error('用法: use <agent> <provider>/<model>');
-      await switchAgent(agentId, rest);
+    if (!pid) throw new Error('用法: key <provider> [api-key]');
+    if (!state.providers[pid]) throw new Error(`unknown provider: ${pid}`);
+    let k = args.slice(1).join(' ');
+    if (!k) {
+      const typed = await askLine('key（留空清除）: ');
+      k = (typed ?? '').trim();
     }
-  } else if (cmd === 'set') {
+    state.providers[pid].key = k;
+    saveState();
+    console.log(`  ${c('green', '✓')} ${pid} key: ${maskKey(k)}`);
+  } else if (cmd === 'key-rm' || cmd === 'unset-key') {
+    const pid = args[0];
+    if (!state.providers[pid]) throw new Error(`unknown provider: ${args[0]}`);
+    state.providers[pid].key = '';
+    saveState();
+    console.log(`  ${c('green', '✓')} ${pid} key cleared`);
+  } else if (cmd === 'models') {
+    let pid = args[0];
+    if (!pid) {
+      const items = Object.keys(state.providers).map(p => ({ id: p, label: `${p} — ${state.providers[p].label}` }));
+      const sel = await pick('选 Provider', items);
+      pid = sel ? sel.id : null;
+    }
+    if (pid) {
+      if (!state.providers[pid]) throw new Error(`unknown provider: ${pid}`);
+      const list = (await fetchModels(pid)) || [];
+      list.forEach(m => console.log('  ' + m));
+      console.error(c('dim', `${list.length} models`));
+    }
+  } else if (cmd === 'set' || cmd === 'add') {
     if (!args[0]) throw new Error('用法: set <provider> [label=.. url=.. key=.. api=..]');
     const pid = sanitizeId(args[0]);
     const p = { ...(state.providers[pid] || { api: 'openai', key: '' }) };
@@ -276,6 +309,18 @@ try {
     state.providers[pid] = p;
     saveState();
     console.log(`  ${c('green', '✓')} ${c('bold', pid)} saved`);
+  } else if (cmd === 'use' || cmd === 'use-all') {
+    if (cmd === 'use-all') {
+      const tok = args.find(x => x);
+      if (!tok) throw new Error('用法: use-all <provider>/<model>');
+      const i = tok.lastIndexOf('/');
+      const [pid, model] = i > 0 ? [tok.slice(0, i), tok.slice(i + 1)] : args;
+      for (const agentId of Object.keys(adapters)) doSwitch(agentId, pid, model);
+    } else {
+      const [agentId, ...rest] = args;
+      if (!agentId) throw new Error('用法: use <agent> <provider>/<model>');
+      await switchAgent(agentId, rest);
+    }
   } else if (cmd === 'rm' || cmd === 'remove') {
     if (!state.providers[args[0]]) throw new Error(`unknown provider: ${args[0]}`);
     delete state.providers[args[0]];
