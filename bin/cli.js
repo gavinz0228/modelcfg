@@ -292,6 +292,7 @@ const UPDATE_CACHE = path.join(STATE_DIR, 'update-check.json');
 
 function installMode() {
   if (process.env.LLMS_INSTALL_MODE) return process.env.LLMS_INSTALL_MODE;
+  if (/\.exe$/i.test(SELF)) return "winget";
   try { return fs.realpathSync(SELF).includes('/node_modules/') ? 'npm' : 'git'; }
   catch { return 'npm'; }
 }
@@ -339,6 +340,8 @@ async function selfUpdate() {
     if (r.status !== 0) throw new Error('npm install -g 失败');
     try { fs.unlinkSync(UPDATE_CACHE); } catch {}
     console.log(`  ${c('green', '✓')} ${PKG.name} → ${latest || 'latest'}`);
+  } else if (mode === "winget") {
+    console.log(`  ${c("dim", "winget 安装：winget upgrade GavinZ0228.modelcfg")}`);
   } else {
     // dev checkout / npm link: pull the repo
     const root = path.dirname(new URL('../package.json', import.meta.url).pathname);
