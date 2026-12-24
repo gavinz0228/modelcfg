@@ -11,28 +11,54 @@ npm start          # → http://localhost:4517
 
 ## CLI
 
-不需要起服务，直接读写同一套配置文件：
+不需要起服务，直接读写同一套配置文件。`npm link` 后 `llms` 与 `llm-switcher` 等价。
+
+### 给 agent 设模型
 
 ```bash
-llms                          # 交互：方向键选 agent → provider → model
-llms pi                       # 交互选 pi 的 provider/model
-llms pi omlx/qwen4            # 直接切，模型名模糊匹配
-llms all omlx/qwen4           # 六个 agent 一起切
-
-llms keys                     # 列出所有 provider 的 key（掩码）
-llms key nvidia nvapi-xxx     # 设置/更新 API key（不给值则交互输入）
-llms key-rm nvidia            # 清除 key
-
-llms providers                # provider 列表
-llms test pi                  # 真发一条 ping 验证 pi 当前 provider/model
-llms test nvidia              # 测 provider（交互选 model）
-llms models [provider]        # 列模型（不给 provider 则交互选）
-llms add myprov url=http://.. key=.. label=..   # 新增 provider
-llms rm myprov
-llms ls                       # 所有 agent 当前模型
+llms pi omlx/qwen4               # 一行切（模型名模糊匹配）
+llms pi omlx qwen4               # 空格分隔也行
+llms all deepseek/deepseek-chat  # 六个 agent 一起切
+llms pi                          # 交互：provider → model
+llms                             # 交互：agent → provider → model
 ```
 
-全局安装：`npm link` 之后可直接 `llm-switcher ...`，别名 `llms` 等价（如 `llms pi omlx/qwen4`）。
+交互流：先显示该 agent 当前配置 → 选 provider（当前项标 `← current` 并预选）→
+列出该 provider 全部模型供选 → 写配置并打印文件路径。
+TTY 里方向键 + 输入过滤；管道/脚本里自动回退编号列表。
+
+### API keys
+
+```bash
+llms keys                        # 列所有 provider 的 key（掩码）
+llms key nvidia nvapi-xxx        # 设/更新 key（不给值则交互输入）
+llms key-rm nvidia               # 清除 key
+```
+
+### Providers 与模型
+
+```bash
+llms providers                   # provider 列表
+llms models [provider]           # 列模型（不给 provider 则交互选）
+llms test pi                     # 真发一条 ping 验证 pi 当前配置
+llms test nvidia                 # 测 provider（交互选 model）
+llms add myprov url=.. key=.. label=.. api=..   # 新增 provider（set 同义）
+llms rm myprov
+llms ls                          # 所有 agent 当前模型
+```
+
+### 别名与优先级
+
+- Agent 别名：`cc` / `claude-code` → claude，`codex-cli` → codex，`open-code` → opencode，`claw` → openclaw
+- 派发顺序：动词（ls / keys / models / …）优先于 agent 名；撞名时启动会打印警告
+- 兼容旧动词：`use <agent> <p>/<m>`、`use-all <p>/<m>`
+
+## Web UI
+
+`npm start` → http://localhost:4517：agent 卡片（当前模型 + provider/model 下拉 + 切换）、
+provider 管理（点 chip 编辑 key/URL）、健康检查与模型拉取。
+
+![LLM Switcher UI](docs/screenshot.png)
 
 ## 管理的 Agent
 
@@ -49,8 +75,8 @@ llms ls                       # 所有 agent 当前模型
 
 ## Providers
 
-预设：Ollama、LM Studio、omlx、Anthropic、OpenAI、DeepSeek、MiniMax、NVIDIA NIM。
-UI 里可增删改（id / label / base URL / API 类型 / key），存储在 `~/.llm-switcher/state.json`。
+预设：Ollama、LM Studio、omlx、Anthropic、OpenAI、DeepSeek、MiniMax、NVIDIA NIM、OpenAI Codex (OAuth)。
+CLI（`llms add`）或 UI 里可增删改（id / label / base URL / API 类型 / key），存储在 `~/.llm-switcher/state.json`。
 
 - 本地服务（Ollama / LM Studio / omlx）会自动 `GET /v1/models` 拉模型列表 + 健康检查（绿点/红点）。
 - 云端 provider 需要在 UI 里填 API key（或改 `state.json`）。
