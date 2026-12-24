@@ -26,7 +26,7 @@ llm-switcher set nvidia key=nvapi-xxx # 新增/更新 provider
 llm-switcher rm testprov
 ```
 
-全局安装：`npm link` 之后可直接 `llm-switcher ...`，别名 `sw` / `llms` 同样可用（如 `sw pi omlx/qwen4`）。
+全局安装：`npm link` 之后可直接 `llm-switcher ...`，别名 `llms` 等价（如 `llms pi omlx/qwen4`）。
 
 ## 管理的 Agent
 
