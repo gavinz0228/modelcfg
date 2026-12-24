@@ -308,7 +308,8 @@ ${c('bold', 'Providers / 模型列表')}
   llm-switcher ls                       列出 agent 及当前模型
 
 ${c('bold', 'Agents')}  ${Object.keys(adapters).join(', ')}
-${c('dim', '别名: llms（npm link 后与 llm-switcher 等价）')}
+${c('dim', '别名: llms（与 llm-switcher 等价）· agent 别名: cc/claude-code, codex-cli, open-code, claw')}
+${c('dim', '兼容: use <agent> <p>/<m> · use-all <p>/<m> · 同义: list=ls, ps=providers, key-list=keys, set-key=key, unset-key=key-rm, remove=rm')}
 `;
 
 const [cmd, ...args] = process.argv.slice(2);
