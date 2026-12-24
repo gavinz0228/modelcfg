@@ -24,6 +24,8 @@ llms key nvidia nvapi-xxx     # 设置/更新 API key（不给值则交互输入
 llms key-rm nvidia            # 清除 key
 
 llms providers                # provider 列表
+llms test pi                  # 真发一条 ping 验证 pi 当前 provider/model
+llms test nvidia              # 测 provider（交互选 model）
 llms models [provider]        # 列模型（不给 provider 则交互选）
 llms add myprov url=http://.. key=.. label=..   # 新增 provider
 llms rm myprov

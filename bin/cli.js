@@ -4,7 +4,7 @@ import readline from 'node:readline';
 import fs from 'node:fs';
 import {
   state, saveState, adapters, agentStatus,
-  fetchModels, sanitizeId,
+  fetchModels, sanitizeId, readJson, p,
 } from '../core.js';
 
 const C = {
@@ -158,6 +158,55 @@ function printKeys() {
   }
 }
 
+// resolve a provider entry even for ids that live only in hermes' credential pool
+function providerInfo(pid) {
+  if (state.providers[pid]) return state.providers[pid];
+  const auth = readJson(p('.hermes/auth.json'));
+  for (const [hid, entries] of Object.entries(auth?.credential_pool || {})) {
+    if (hid === pid && entries[0]?.base_url) return { label: hid, baseUrl: entries[0].base_url, api: 'openai', key: entries[0].key || '' };
+  }
+  return null;
+}
+
+// live round-trip: send one tiny chat request, report latency + reply
+async function pingProvider(pid, model) {
+  const prov = providerInfo(pid);
+  if (!prov) throw new Error(`unknown provider: ${pid}`);
+  if (!model) {
+    const list = (await fetchModels(pid)) || [];
+    if (list.length) {
+      const sel = await pick(`选 Model（${pid}）`, list);
+      if (!sel) { console.log(c('dim', '(cancelled)')); return; }
+      model = sel;
+    } else {
+      model = (await askLine('model id: ')) || '';
+      if (!model) { console.log(c('dim', '(cancelled)')); return; }
+    }
+  }
+  const anthropic = prov.api === 'anthropic';
+  const url = prov.baseUrl.replace(/\/+$/, '') + (anthropic ? '/messages' : '/chat/completions');
+  const headers = { 'content-type': 'application/json' };
+  if (anthropic) { headers['x-api-key'] = prov.key || ''; headers['anthropic-version'] = '2023-06-01'; }
+  else if (prov.key) headers.authorization = 'Bearer ' + prov.key;
+  const body = anthropic
+    ? { model, max_tokens: 256, messages: [{ role: 'user', content: 'ping — reply with one word' }] }
+    : { model, max_tokens: 256, messages: [{ role: 'user', content: 'ping — reply with one word' }] };
+  const t0 = Date.now();
+  let res;
+  try {
+    res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+  } catch (e) {
+    throw new Error(`${pid}/${model} 连不上: ${String(e.cause || e.message || e)}`);
+  }
+  const ms = Date.now() - t0;
+  if (!res.ok) throw new Error(`${pid}/${model} → HTTP ${res.status}: ${(await res.text()).slice(0, 140)}`);
+  const j = await res.json();
+  const reply = anthropic
+    ? (j.content || []).map(x => x.text || '').join('')
+    : (j.choices?.[0]?.message?.content ?? '');
+  console.log(`  ${c('green', '✓')} ${c('cyan', pid)}/${model} ${c('dim', ms + 'ms')} → ${c('bold', JSON.stringify(String(reply).slice(0, 60)))}`);
+}
+
 // ---------- flows ----------
 
 async function switchAgent(agentId, args = []) {
@@ -238,6 +287,7 @@ ${c('bold', 'API keys')}
   llm-switcher key-rm <provider>        清除 key
 
 ${c('bold', 'Providers / 模型列表')}
+  llm-switcher test [provider|agent] [model]   发一条 ping 验证连通/ key（可测 agent 当前配置）
   llm-switcher providers                列出 providers
   llm-switcher models [provider]        列模型（不给 provider 则交互选）
   llm-switcher add <pid> [url=.. label=.. key=.. api=..]   新增 provider
@@ -250,7 +300,7 @@ ${c('dim', '别名: llms（npm link 后与 llm-switcher 等价）')}
 `;
 
 const [cmd, ...args] = process.argv.slice(2);
-const VERBS = new Set(['ls', 'list', 'providers', 'ps', 'models', 'keys', 'key', 'set-key', 'key-rm', 'unset-key', 'use', 'use-all', 'set', 'add', 'rm', 'remove', 'help', '-h', '--help']);
+const VERBS = new Set(['ls', 'list', 'providers', 'ps', 'models', 'keys', 'key', 'set-key', 'key-rm', 'unset-key', 'test', 'use', 'use-all', 'set', 'add', 'rm', 'remove', 'help', '-h', '--help']);
 
 // agent aliases: short form accepts these too (alias → adapter key)
 const AGENT_ALIASES = { cc: 'claude', 'claude-code': 'claude', 'codex-cli': 'codex', 'open-code': 'opencode', claw: 'openclaw' };
@@ -299,6 +349,20 @@ try {
       list.forEach(m => console.log('  ' + m));
       console.error(c('dim', `${list.length} models`));
     }
+  } else if (cmd === 'test') {
+    let pid = args[0], model = args[1];
+    if (adapters[pid]) {
+      // test an agent's current provider/model
+      const cur = adapters[pid].read();
+      if (!cur?.provider) throw new Error(`${adapters[pid].label} 还没设 provider/model`);
+      pid = cur.provider; model = model || cur.model;
+    }
+    if (!pid) {
+      const items = Object.keys(state.providers).map(x => ({ id: x, label: `${x} — ${state.providers[x].label}` }));
+      const sel = await pick('选 Provider 测试', items);
+      if (sel) pid = sel.id;
+    }
+    if (pid) await pingProvider(pid, model);
   } else if (cmd === 'set' || cmd === 'add') {
     if (!args[0]) throw new Error('用法: set <provider> [label=.. url=.. key=.. api=..]');
     const pid = sanitizeId(args[0]);
