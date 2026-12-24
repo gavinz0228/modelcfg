@@ -5,8 +5,16 @@ import os from 'node:os';
 
 const HOME = os.homedir();
 const PORT = Number(process.env.PORT || 4517);
-const STATE_DIR = path.join(HOME, '.llm-switcher');
+const STATE_DIR = path.join(HOME, '.modelcfg');
 const STATE_FILE = path.join(STATE_DIR, 'state.json');
+const LEGACY_DIR = path.join(HOME, '.llm-switcher');
+// migrate state from the old name once
+if (!fs.existsSync(STATE_FILE) && fs.existsSync(path.join(LEGACY_DIR, 'state.json'))) {
+  fs.mkdirSync(STATE_DIR, { recursive: true });
+  for (const f of ['state.json', 'update-check.json']) {
+    try { fs.copyFileSync(path.join(LEGACY_DIR, f), path.join(STATE_DIR, f)); } catch {}
+  }
+}
 
 // ---------- state ----------
 
@@ -45,7 +53,7 @@ function readJson(p) { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } ca
 function writeJson(p, obj) {
   fs.mkdirSync(path.dirname(p), { recursive: true });
   if (fs.existsSync(p)) {
-    const bak = p + '.llm-switcher.bak';
+    const bak = p + '.modelcfg.bak';
     try { fs.copyFileSync(p, bak); } catch {}
   }
   fs.writeFileSync(p, JSON.stringify(obj, null, 2) + '\n');

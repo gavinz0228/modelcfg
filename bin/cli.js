@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// llm-switcher CLI — interactive picker + short commands. No server needed.
+// modelcfg CLI — interactive picker + short commands. No server needed.
 import readline from 'node:readline';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   state, saveState, adapters, agentStatus,
-  fetchModels, sanitizeId, readJson, p,
+  fetchModels, sanitizeId, readJson, p, STATE_DIR,
 } from '../core.js';
 
 const C = {
@@ -288,7 +288,7 @@ async function interactive() {
 
 const PKG = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const SELF = fileURLToPath(import.meta.url);
-const UPDATE_CACHE = path.join(process.env.HOME || '.', '.llm-switcher', 'update-check.json');
+const UPDATE_CACHE = path.join(STATE_DIR, 'update-check.json');
 
 function installMode() {
   if (process.env.LLMS_INSTALL_MODE) return process.env.LLMS_INSTALL_MODE;
@@ -316,13 +316,13 @@ async function updateNotice() {
   try {
     const cache = JSON.parse(fs.readFileSync(UPDATE_CACHE, 'utf8'));
     if (Date.now() - cache.at < 6 * 3600 * 1000) {
-      return semverGt(cache.latest, PKG.version) ? `↑ ${PKG.name} ${PKG.version} → ${cache.latest} 可更新：llms update` : null;
+      return semverGt(cache.latest, PKG.version) ? `↑ ${PKG.name} ${PKG.version} → ${cache.latest} 可更新：${PKG.name} update` : null;
     }
   } catch {}
   const latest = await latestVersion();
   if (!latest) return null;
   try { fs.mkdirSync(path.dirname(UPDATE_CACHE), { recursive: true }); fs.writeFileSync(UPDATE_CACHE, JSON.stringify({ at: Date.now(), latest })); } catch {}
-  return semverGt(latest, PKG.version) ? `↑ ${PKG.name} ${PKG.version} → ${latest} 可更新：llms update` : null;
+  return semverGt(latest, PKG.version) ? `↑ ${PKG.name} ${PKG.version} → ${latest} 可更新：${PKG.name} update` : null;
 }
 
 async function selfUpdate() {
@@ -351,32 +351,32 @@ async function selfUpdate() {
 // ---------- commands ----------
 
 const HELP = `
-${c('bold', 'llm-switcher')} — 给所有 agent 换 LLM provider/model
+${c('bold', 'modelcfg')} — 给所有 agent 换 LLM provider/model
 
 ${c('bold', '模型（agent → provider/model）')}
-  llm-switcher                          交互选择：agent → provider → model
-  llm-switcher pi                       交互选 pi 的 provider/model
-  llm-switcher pi omlx/qwen4            直接切（模型名模糊匹配）
-  llm-switcher pi deepseek              选 provider 后交互选 model
-  llm-switcher all omlx/qwen4           所有 agent 一起切
+  modelcfg                          交互选择：agent → provider → model
+  modelcfg pi                       交互选 pi 的 provider/model
+  modelcfg pi omlx/qwen4            直接切（模型名模糊匹配）
+  modelcfg pi deepseek              选 provider 后交互选 model
+  modelcfg all omlx/qwen4           所有 agent 一起切
 
 ${c('bold', 'API keys')}
-  llm-switcher keys                     列出所有 provider 的 key（掩码）
-  llm-switcher key <provider> [key]     设置/更新 key（不给值则交互输入，空=清除）
-  llm-switcher key-rm <provider>        清除 key
+  modelcfg keys                     列出所有 provider 的 key（掩码）
+  modelcfg key <provider> [key]     设置/更新 key（不给值则交互输入，空=清除）
+  modelcfg key-rm <provider>        清除 key
 
 ${c('bold', 'Providers / 模型列表')}
-  llm-switcher test [provider|agent] [model]   发一条 ping 验证连通/ key（可测 agent 当前配置）
-  llm-switcher update                  自我更新（npm 装→npm i -g；git/link 装→git pull）
-  llm-switcher providers                列出 providers
-  llm-switcher models [provider]        列模型（不给 provider 则交互选）
-  llm-switcher add <pid> [url=.. label=.. key=.. api=..]   新增 provider
-  llm-switcher set <pid> [同上]          更新 provider
-  llm-switcher rm <provider>            删除 provider
-  llm-switcher ls                       列出 agent 及当前模型
+  modelcfg test [provider|agent] [model]   发一条 ping 验证连通/ key（可测 agent 当前配置）
+  modelcfg update                  自我更新（npm 装→npm i -g；git/link 装→git pull）
+  modelcfg providers                列出 providers
+  modelcfg models [provider]        列模型（不给 provider 则交互选）
+  modelcfg add <pid> [url=.. label=.. key=.. api=..]   新增 provider
+  modelcfg set <pid> [同上]          更新 provider
+  modelcfg rm <provider>            删除 provider
+  modelcfg ls                       列出 agent 及当前模型
 
 ${c('bold', 'Agents')}  ${Object.keys(adapters).join(', ')}
-${c('dim', '别名: llms（与 llm-switcher 等价）· agent 别名: cc/claude-code, codex-cli, open-code, claw')}
+${c('dim', '别名: llms（与 modelcfg 等价）· agent 别名: cc/claude-code, codex-cli, open-code, claw')}
 ${c('dim', '兼容: use <agent> <p>/<m> · use-all <p>/<m> · 同义: list=ls, ps=providers, key-list=keys, set-key=key, unset-key=key-rm, remove=rm')}
 `;
 
@@ -482,7 +482,7 @@ try {
     saveState();
     console.log(`  ${c('green', '✓')} removed ${args[0]}`);
   } else if (adapters[cmd] || cmd === 'all' || AGENT_ALIASES[cmd]) {
-    // short form: llm-switcher pi omlx/qwen4  ·  llm-switcher all omlx/qwen4
+    // short form: modelcfg pi omlx/qwen4  ·  modelcfg all omlx/qwen4
     if (cmd === 'all') {
       const tok = args.find(x => x);
       if (!tok?.includes('/')) throw new Error('用法: all <provider>/<model>');
@@ -493,7 +493,7 @@ try {
       await switchAgent(cmd, args);
     }
   } else {
-    throw new Error(`unknown command: ${cmd}（llm-switcher help）`);
+    throw new Error(`unknown command: ${cmd}（modelcfg help）`);
   }
 } catch (e) {
   console.error(c('red', '✗ ' + e.message));

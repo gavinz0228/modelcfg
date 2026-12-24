@@ -1,26 +1,27 @@
-# LLM Switcher
+# modelcfg
 
-给所有 coding agent 一键切换 LLM provider / model 的本地 Web App。零依赖（Node ≥ 18）。
+给所有 coding agent 一键切换 LLM provider / model 的本地 Web App + CLI。零依赖（Node ≥ 18）。原名 llm-switcher。
 
-## 启动
+## 安装
 
 ```bash
-cd ~/Projects/llm-switcher
-npm start          # → http://localhost:4517
+npm i -g modelcfg     # 命令 modelcfg / llms / llm-switcher 三选一全能用
 ```
+
+开发 checkout：`npm link`；起 Web UI：`npm start` → http://localhost:4517
 
 ## CLI
 
-不需要起服务，直接读写同一套配置文件。`npm link` 后 `llms` 与 `llm-switcher` 等价。
+不需要起服务，直接读写同一套配置文件。`modelcfg` / `llms` / `llm-switcher` 三个命令等价。
 
 ### 给 agent 设模型
 
 ```bash
-llms pi omlx/qwen4               # 一行切（模型名模糊匹配）
-llms pi omlx qwen4               # 空格分隔也行
-llms all deepseek/deepseek-chat  # 六个 agent 一起切
-llms pi                          # 交互：provider → model
-llms                             # 交互：agent → provider → model
+modelcfg pi omlx/qwen4               # 一行切（模型名模糊匹配）
+modelcfg pi omlx qwen4               # 空格分隔也行
+modelcfg all deepseek/deepseek-chat  # 六个 agent 一起切
+modelcfg pi                          # 交互：provider → model
+modelcfg                             # 交互：agent → provider → model
 ```
 
 交互流：先显示该 agent 当前配置 → 选 provider（当前项标 `← current` 并预选）→
@@ -30,22 +31,22 @@ TTY 里方向键 + 输入过滤；管道/脚本里自动回退编号列表。
 ### API keys
 
 ```bash
-llms keys                        # 列所有 provider 的 key（掩码）
-llms key nvidia nvapi-xxx        # 设/更新 key（不给值则交互输入）
-llms key-rm nvidia               # 清除 key
+modelcfg keys                        # 列所有 provider 的 key（掩码）
+modelcfg key nvidia nvapi-xxx        # 设/更新 key（不给值则交互输入）
+modelcfg key-rm nvidia               # 清除 key
 ```
 
 ### Providers 与模型
 
 ```bash
-llms providers                   # provider 列表
-llms models [provider]           # 列模型（不给 provider 则交互选）
-llms test pi                     # 真发一条 ping 验证 pi 当前配置
-llms test nvidia                 # 测 provider（交互选 model）
-llms update                      # 自我更新（npm 装→npm i -g；git/link 开发装→git pull）
-llms add myprov url=.. key=.. label=.. api=..   # 新增 provider（set 同义）
-llms rm myprov
-llms ls                          # 所有 agent 当前模型
+modelcfg providers                   # provider 列表
+modelcfg models [provider]           # 列模型（不给 provider 则交互选）
+modelcfg test pi                     # 真发一条 ping 验证 pi 当前配置
+modelcfg test nvidia                 # 测 provider（交互选 model）
+modelcfg update                      # 自我更新（npm 装→npm i -g；git/link 开发装→git pull）
+modelcfg add myprov url=.. key=.. label=.. api=..   # 新增 provider（set 同义）
+modelcfg rm myprov
+modelcfg ls                          # 所有 agent 当前模型
 ```
 
 ### 别名与优先级
