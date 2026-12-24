@@ -2,6 +2,9 @@
 // llm-switcher CLI — interactive picker + short commands. No server needed.
 import readline from 'node:readline';
 import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import {
   state, saveState, adapters, agentStatus,
   fetchModels, sanitizeId, readJson, p,
@@ -281,6 +284,70 @@ async function interactive() {
   await switchAgent(agent.id, []);
 }
 
+// ---------- self update ----------
+
+const PKG = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const SELF = fileURLToPath(import.meta.url);
+const UPDATE_CACHE = path.join(process.env.HOME || '.', '.llm-switcher', 'update-check.json');
+
+function installMode() {
+  if (process.env.LLMS_INSTALL_MODE) return process.env.LLMS_INSTALL_MODE;
+  try { return fs.realpathSync(SELF).includes('/node_modules/') ? 'npm' : 'git'; }
+  catch { return 'npm'; }
+}
+
+function semverGt(a, b) {
+  const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  return false;
+}
+
+async function latestVersion() {
+  try {
+    const res = await fetch(`https://registry.npmjs.org/${PKG.name}/latest`, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return null;
+    return (await res.json()).version || null;
+  } catch { return null; }
+}
+
+// quiet startup notice, cached 6h; npm installs only
+async function updateNotice() {
+  if (installMode() !== 'npm') return null;
+  try {
+    const cache = JSON.parse(fs.readFileSync(UPDATE_CACHE, 'utf8'));
+    if (Date.now() - cache.at < 6 * 3600 * 1000) {
+      return semverGt(cache.latest, PKG.version) ? `↑ ${PKG.name} ${PKG.version} → ${cache.latest} 可更新：llms update` : null;
+    }
+  } catch {}
+  const latest = await latestVersion();
+  if (!latest) return null;
+  try { fs.mkdirSync(path.dirname(UPDATE_CACHE), { recursive: true }); fs.writeFileSync(UPDATE_CACHE, JSON.stringify({ at: Date.now(), latest })); } catch {}
+  return semverGt(latest, PKG.version) ? `↑ ${PKG.name} ${PKG.version} → ${latest} 可更新：llms update` : null;
+}
+
+async function selfUpdate() {
+  const mode = installMode();
+  if (mode === 'npm') {
+    const latest = await latestVersion();
+    if (latest && !semverGt(latest, PKG.version)) {
+      console.log(`  ${c('dim', `已是最新 ${PKG.version}`)}`);
+      try { fs.unlinkSync(UPDATE_CACHE); } catch {}
+      return;
+    }
+    console.log(`  ${c('dim', `npm install -g ${PKG.name}@latest …`)}`);
+    const r = spawnSync('npm', ['install', '-g', `${PKG.name}@latest`], { stdio: 'inherit' });
+    if (r.status !== 0) throw new Error('npm install -g 失败');
+    try { fs.unlinkSync(UPDATE_CACHE); } catch {}
+    console.log(`  ${c('green', '✓')} ${PKG.name} → ${latest || 'latest'}`);
+  } else {
+    // dev checkout / npm link: pull the repo
+    const root = path.dirname(new URL('../package.json', import.meta.url).pathname);
+    const r = spawnSync('git', ['pull', '--ff-only'], { cwd: root, stdio: 'inherit' });
+    if (r.status !== 0) throw new Error('git pull 失败');
+    console.log(`  ${c('green', '✓')} pulled ${PKG.name}@${PKG.version} (${root})`);
+  }
+}
+
 // ---------- commands ----------
 
 const HELP = `
@@ -300,6 +367,7 @@ ${c('bold', 'API keys')}
 
 ${c('bold', 'Providers / 模型列表')}
   llm-switcher test [provider|agent] [model]   发一条 ping 验证连通/ key（可测 agent 当前配置）
+  llm-switcher update                  自我更新（npm 装→npm i -g；git/link 装→git pull）
   llm-switcher providers                列出 providers
   llm-switcher models [provider]        列模型（不给 provider 则交互选）
   llm-switcher add <pid> [url=.. label=.. key=.. api=..]   新增 provider
@@ -313,7 +381,7 @@ ${c('dim', '兼容: use <agent> <p>/<m> · use-all <p>/<m> · 同义: list=ls, p
 `;
 
 const [cmd, ...args] = process.argv.slice(2);
-const VERBS = new Set(['ls', 'list', 'providers', 'ps', 'models', 'keys', 'key', 'set-key', 'key-rm', 'unset-key', 'test', 'use', 'use-all', 'set', 'add', 'rm', 'remove', 'help', '-h', '--help']);
+const VERBS = new Set(['ls', 'list', 'providers', 'ps', 'models', 'keys', 'key', 'set-key', 'key-rm', 'unset-key', 'test', 'update', 'self-update', 'upgrade', 'use', 'use-all', 'set', 'add', 'rm', 'remove', 'help', '-h', '--help']);
 
 // agent aliases: short form accepts these too (alias → adapter key)
 const AGENT_ALIASES = { cc: 'claude', 'claude-code': 'claude', 'codex-cli': 'codex', 'open-code': 'opencode', claw: 'openclaw' };
@@ -376,6 +444,8 @@ try {
       if (sel) pid = sel.id;
     }
     if (pid) await pingProvider(pid, model);
+  } else if (cmd === 'update' || cmd === 'self-update' || cmd === 'upgrade') {
+    await selfUpdate();
   } else if (cmd === 'set' || cmd === 'add') {
     if (!args[0]) throw new Error('用法: set <provider> [label=.. url=.. key=.. api=..]');
     const pid = sanitizeId(args[0]);
@@ -429,3 +499,6 @@ try {
   console.error(c('red', '✗ ' + e.message));
   process.exitCode = 1;
 }
+
+const notice = await updateNotice();
+if (notice) console.error(c('dim', notice));

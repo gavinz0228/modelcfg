@@ -3,8 +3,42 @@
   "version": "0.1.0",
   "description": "Switch the LLM provider/model for all your coding agents (pi, codex, opencode, hermes, claude code, openclaw)",
   "type": "module",
-  "bin": { "llm-switcher": "./bin/cli.js", "llms": "./bin/cli.js" },
+  "bin": {
+    "llm-switcher": "./bin/cli.js",
+    "llms": "./bin/cli.js"
+  },
   "scripts": {
     "start": "node server.js"
-  }
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gavinz0228/llm-switcher.git"
+  },
+  "keywords": [
+    "llm",
+    "ai",
+    "cli",
+    "provider",
+    "switcher",
+    "ollama",
+    "lm-studio",
+    "claude",
+    "codex",
+    "opencode",
+    "hermes",
+    "openclaw",
+    "agent"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "bin",
+    "core.js",
+    "server.js",
+    "public",
+    "README.md",
+    "LICENSE"
+  ]
 }

@@ -42,6 +42,7 @@ llms providers                   # provider 列表
 llms models [provider]           # 列模型（不给 provider 则交互选）
 llms test pi                     # 真发一条 ping 验证 pi 当前配置
 llms test nvidia                 # 测 provider（交互选 model）
+llms update                      # 自我更新（npm 装→npm i -g；git/link 开发装→git pull）
 llms add myprov url=.. key=.. label=.. api=..   # 新增 provider（set 同义）
 llms rm myprov
 llms ls                          # 所有 agent 当前模型
