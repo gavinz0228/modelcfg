@@ -33,6 +33,8 @@ jobs:
         run: |
           $rel = "v" + (node -pe "require('./package.json').version")
           $sha = node -pe "require('crypto').createHash('sha256').update(require('fs').readFileSync('modelcfg.exe')).digest('hex').toUpperCase()"
+          gh release view $rel --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -ne 0) { gh release create $rel --repo $env:GITHUB_REPOSITORY --title "modelcfg $rel" --notes "Release $rel" }
           gh release upload $rel modelcfg.exe --clobber --repo $env:GITHUB_REPOSITORY
           echo "modelcfg.exe sha256: $sha"
       - uses: actions/upload-artifact@v4
