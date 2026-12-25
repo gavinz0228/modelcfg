@@ -14,7 +14,9 @@ const C = {
   reset: '\x1b[0m', dim: '\x1b[2m', bold: '\x1b[1m', rev: '\x1b[7m',
   green: '\x1b[32m', red: '\x1b[31m', amber: '\x1b[33m', cyan: '\x1b[36m',
 };
-const c = (k, s) => C[k] + s + C.reset;
+// TERM=dumb (or piped output) has no ANSI: emit plain text so nothing is garbled
+const ANSI_OK = process.stdout.isTTY && process.env.TERM !== 'dumb' && process.env.NO_COLOR !== '1';
+const c = (k, s) => (ANSI_OK ? C[k] + s + C.reset : s);
 
 // ---------- interactive picker (zero deps, arrow keys + type-to-filter) ----------
 
@@ -47,7 +49,9 @@ function askLine(question) {
 function pick(title, items, { prefilter = '', selected = null } = {}) {
   const keyOf = it => (typeof it === 'string' ? it : it.id);
   return new Promise((resolve) => {
-    if (!process.stdin.isTTY) {
+    // numbered list when there is no TTY or the terminal cannot move the cursor
+    // (TERM=dumb has no ANSI: relative cursor motion silently fails and looks stuck)
+    if (!process.stdin.isTTY || !ANSI_OK) {
       // non-TTY: numbered list
       console.log(title);
       items.forEach((it, i) => {
