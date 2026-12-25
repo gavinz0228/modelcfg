@@ -330,3 +330,98 @@ test('CLI subprocess handles --version, add, key, all fuzzy match, test --json, 
     fs.rmSync(cliHome, { recursive: true, force: true });
   }
 });
+
+test('hosted demo worker is pure simulated read-only data with no KV, no key handling, and no outbound fetches', async () => {
+  const { default: worker } = await import('../worker.js');
+  const origFetch = globalThis.fetch;
+  let outboundCalls = 0;
+  globalThis.fetch = async () => {
+    outboundCalls++;
+    throw new Error('unexpected outbound fetch in demo worker');
+  };
+
+  const env = {
+    ASSETS: {
+      fetch: async () => new Response('asset-ok', { status: 200 }),
+    },
+  };
+  const call = (p, init) => worker.fetch(new Request(`https://modelcfg.gavindev.com${p}`, init), env);
+
+  try {
+    // GET /api/state works without MODELCFG_STATE KV binding and never exposes keys
+    const stateRes = await call('/api/state');
+    assert.equal(stateRes.status, 200);
+    const state = await stateRes.json();
+    assert.equal(state.mode, 'hosted');
+    assert.equal(state.demo, true);
+    assert.ok(state.agents.length === 6);
+    for (const prov of Object.values(state.providers)) {
+      assert.equal(prov.hasKey, false);
+      assert.equal(prov.keyMask, '');
+      assert.equal(prov.key, undefined);
+    }
+
+    // GET /api/models/:id returns mock models without outbound fetch
+    const modelsRes = await call('/api/models/openai');
+    assert.equal(modelsRes.status, 200);
+    const modelsJson = await modelsRes.json();
+    assert.equal(modelsJson.demo, true);
+    assert.ok(modelsJson.models.length > 0);
+    assert.equal((await call('/api/models/nonexistent')).status, 404);
+
+    // POST /api/test returns simulated pong without outbound fetch
+    const testRes = await call('/api/test', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'openai', model: 'gpt-5' }),
+    });
+    assert.equal(testRes.status, 200);
+    const testJson = await testRes.json();
+    assert.equal(testJson.ok, true);
+    assert.equal(testJson.demo, true);
+
+    // Invalid JSON on /api/test returns 400
+    assert.equal((await call('/api/test', { method: 'POST', body: '{bad' })).status, 400);
+
+    // Mutating endpoints are blocked with 403 and never echo or store keys
+    const secret = 'sk-should-never-be-stored-1234';
+    const putRes = await call('/api/providers/openai', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ baseUrl: 'https://evil.example', key: secret }),
+    });
+    assert.equal(putRes.status, 403);
+    assert.ok(!(await putRes.text()).includes(secret));
+
+    assert.equal((await call('/api/providers/openai', { method: 'DELETE' })).status, 403);
+    assert.equal((await call('/api/providers/openai/reset', { method: 'POST' })).status, 403);
+    assert.equal((await call('/api/agents/codex/switch', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'openai', model: 'gpt-5' }),
+    })).status, 403);
+    assert.equal((await call('/api/agents/all/switch', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ provider: 'openai', model: 'gpt-5' }),
+    })).status, 403);
+    assert.equal((await call('/api/restore', { method: 'POST' })).status, 403);
+
+    // Subsequent state remains unchanged
+    const stateAfter = await (await call('/api/state')).json();
+    assert.equal(stateAfter.providers.openai.baseUrl, 'https://api.openai.com/v1');
+    assert.equal(stateAfter.providers.openai.hasKey, false);
+
+    // Backups + robots.txt + static asset passthrough
+    const backups = await (await call('/api/backups')).json();
+    assert.deepEqual(backups, { backups: [], hosted: true, demo: true });
+    const robots = await (await call('/robots.txt')).text();
+    assert.match(robots, /Allow: \//);
+    assert.equal(await (await call('/app/')).text(), 'asset-ok');
+
+    assert.equal(outboundCalls, 0);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+

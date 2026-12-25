@@ -123,7 +123,7 @@ The Web UI provides:
 ## Links
 
 - Homepage: https://modelcfg.gavindev.com/
-- Live Web UI Demo (Cloudflare KV): https://modelcfg.gavindev.com/app/
+- Live Web UI Demo (simulated data, no real API keys): https://modelcfg.gavindev.com/app/
 - GitHub Repository: https://github.com/gavinz0228/modelcfg
 - npm Package: https://www.npmjs.com/package/modelcfg
 - Releases: https://github.com/gavinz0228/modelcfg/releases

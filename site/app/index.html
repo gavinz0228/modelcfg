@@ -431,7 +431,7 @@
 </style>
 </head>
 <body>
-<div class="banner" id="hostedBanner" hidden>Hosted demo — provider and agent state lives in Cloudflare KV, not your local config files. Run <code>modelcfg ui</code> locally to edit your machine.</div>
+<div class="banner" id="hostedBanner" hidden>Simulated public demo — sample data only; API keys are disabled and nothing is saved or sent to any server. Run <code>modelcfg ui</code> locally to edit your machine.</div>
 
 <header>
   <div class="wrap topbar">
@@ -529,10 +529,14 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const STATE = { mode: 'local', providers: {}, agents: [], backupCount: 0 };
+const STATE = { mode: 'local', demo: false, providers: {}, agents: [], backupCount: 0 };
+let DEMO_PRESETS = {};      // snapshot of initial demo presets for in-memory reset
 const MODELS = {};          // pid -> { models: string[], error: string|null, reason: string|null, loading?: boolean }
 const INFLIGHT = new Map(); // pid -> Promise
 const COMBOS = new Map();   // key ('all' | agentId) -> combobox controller
+
+const isDemoMode = () => STATE.mode === 'hosted' || STATE.mode === 'demo' || Boolean(STATE.demo);
+const sanitizeDemoId = s => String(s || '').trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -567,6 +571,12 @@ function ensureModels(pid, { refresh = false } = {}) {
   if (!pid) return Promise.resolve({ models: [], error: null, reason: null });
   if (!refresh && MODELS[pid] && !MODELS[pid].loading) return Promise.resolve(MODELS[pid]);
   if (!refresh && INFLIGHT.has(pid)) return INFLIGHT.get(pid);
+  if (isDemoMode() && !Object.hasOwn(DEMO_PRESETS, pid)) {
+    const entry = { models: [], error: null, reason: null, loading: false };
+    MODELS[pid] = entry;
+    updateProviderChip(pid);
+    return Promise.resolve(entry);
+  }
 
   MODELS[pid] = { ...(MODELS[pid] || { models: [] }), loading: true };
   updateProviderChip(pid);
@@ -710,7 +720,7 @@ function chipStatus(pid) {
   if (m.models.length > 0) return { dot: 'ok', text: `${m.models.length}`, cls: 'ok', title: `${m.models.length} models available` };
   if (m.reason === 'no_key') return { dot: 'nokey', text: 'no key', cls: '', title: 'API key not configured' };
   if (m.error) return { dot: 'bad', text: m.error === 'Timed out (4s)' ? 'timeout' : 'offline', cls: 'bad', title: m.error };
-  if (p && !p.hasKey && p.isPreset && !/localhost|127\.0\.0\.1/.test(p.baseUrl)) {
+  if (!isDemoMode() && p && !p.hasKey && p.isPreset && !/localhost|127\.0\.0\.1/.test(p.baseUrl)) {
     return { dot: 'nokey', text: 'no key', cls: '', title: 'API key not configured' };
   }
   return { dot: 'ok', text: '0', cls: '', title: 'Reachable (0 models listed)' };
@@ -832,13 +842,16 @@ async function loadComboModels(targetKey, pid, { refresh = false, preferCurrent 
 
 function updateHeaderState() {
   const pill = $('#modePill');
-  const isHosted = STATE.mode === 'hosted';
-  pill.textContent = isHosted ? 'hosted demo' : 'local';
-  pill.className = 'pill ' + (isHosted ? 'hosted' : 'local');
-  $('#hostedBanner').hidden = !isHosted;
+  const demo = isDemoMode();
+  pill.textContent = demo ? 'demo (simulated)' : 'local';
+  pill.className = 'pill ' + (demo ? 'hosted' : 'local');
+  $('#hostedBanner').hidden = !demo;
+  $('#providerSummary').textContent = demo
+    ? 'Simulated sample providers — API keys are disabled in the public demo'
+    : 'Click any provider chip to configure URL or API key';
 
   const btnRestore = $('#btnRestore');
-  btnRestore.hidden = isHosted;
+  btnRestore.hidden = demo;
   $('#backupCount').textContent = String(STATE.backupCount || 0);
   btnRestore.disabled = !STATE.backupCount;
 }
@@ -850,21 +863,28 @@ function setAgentNote(agentId, kind, text) {
   el.textContent = text || '';
 }
 
+function rerenderUi() {
+  COMBOS.clear();
+  updateHeaderState();
+  renderProviders();
+  renderSwitchAllBar();
+  renderAgents();
+}
+
 // ---------- Actions ----------
 
 async function load({ refreshModels = false } = {}) {
   const { ok, data } = await api('/api/state');
   if (!ok) return toast(data.error || 'Failed to load state', true);
   STATE.mode = data.mode || 'local';
+  STATE.demo = Boolean(data.demo);
   STATE.providers = data.providers || {};
   STATE.agents = data.agents || [];
   STATE.backupCount = data.backupCount || 0;
-  COMBOS.clear();
-
-  updateHeaderState();
-  renderProviders();
-  renderSwitchAllBar();
-  renderAgents();
+  if (isDemoMode()) {
+    DEMO_PRESETS = structuredClone(STATE.providers);
+  }
+  rerenderUi();
 
   // Probe remaining providers not yet checked by agents (deduplicated)
   for (const pid of Object.keys(STATE.providers)) {
@@ -877,6 +897,16 @@ async function doSwitch(agentId) {
   const model = COMBOS.get(agentId)?.getValue();
   if (!pid || !model) {
     setAgentNote(agentId, 'err', '✗ Provider and model ID are required');
+    return;
+  }
+  if (isDemoMode()) {
+    const agent = STATE.agents.find(a => a.id === agentId);
+    if (agent) agent.current = { provider: pid, model };
+    $(`#cur-${agentId}`).innerHTML = formatCurrentHtml(agent?.current);
+    const badge = document.querySelector(`.agent[data-agent="${CSS.escape(agentId)}"] .badge-state`);
+    if (badge) { badge.textContent = 'active'; badge.classList.add('set'); }
+    setAgentNote(agentId, 'ok', '✓ simulated only (resets on reload)');
+    toast(`Demo: ${agentId} → ${pid} / ${model}`);
     return;
   }
   const { ok, data } = await api(`/api/agents/${encodeURIComponent(agentId)}/switch`, 'POST', { provider: pid, model });
@@ -900,6 +930,14 @@ async function doSwitchAll() {
   const pid = $('#all-provider').value;
   const model = COMBOS.get('all')?.getValue();
   if (!pid || !model) return toast('Pick a provider and enter a model ID', true);
+
+  if (isDemoMode()) {
+    for (const a of STATE.agents) a.current = { provider: pid, model };
+    renderAgents();
+    for (const a of STATE.agents) setAgentNote(a.id, 'ok', `✓ simulated → ${pid} / ${model} (resets on reload)`);
+    toast(`Demo: all agents → ${pid} / ${model}`);
+    return;
+  }
 
   const btn = $('#btnSwitchAll');
   btn.disabled = true;
@@ -925,6 +963,10 @@ async function doTestAgent(agentId) {
     setAgentNote(agentId, 'err', '✗ Select provider and model to test');
     return;
   }
+  if (isDemoMode()) {
+    setAgentNote(agentId, 'ok', '✓ 42ms · "demo-pong (simulated — no live API call)"');
+    return;
+  }
   setAgentNote(agentId, 'info', `Testing ${pid}/${model}…`);
   const { ok, data } = await api('/api/test', 'POST', { provider: pid, model });
   if (ok && data.ok) {
@@ -941,6 +983,7 @@ let editingPid = null;
 let keyAction = 'keep'; // 'keep' | 'replace' | 'clear'
 
 function openProviderDialog(pid) {
+  const demo = isDemoMode();
   editingPid = pid;
   keyAction = 'keep';
   const p = pid ? STATE.providers[pid] : null;
@@ -951,21 +994,31 @@ function openProviderDialog(pid) {
   $('#f-baseurl').value = p?.baseUrl || '';
   $('#f-api').value = p?.api || 'openai';
   $('#f-key').value = '';
-  $('#f-key').placeholder = p?.hasKey ? 'Enter new key (leave blank to keep)' : 'sk-...';
-  $('#f-key-status').textContent = p?.hasKey ? `Configured: ${p.keyMask}` : 'Not set';
-  $('#prov-clear-key').hidden = !p?.hasKey;
+  $('#f-key').disabled = demo;
+  if (demo) {
+    $('#f-key').placeholder = 'Disabled in public demo — run modelcfg ui locally';
+    $('#f-key-status').textContent = 'Disabled in public demo (never enter real keys)';
+    $('#prov-clear-key').hidden = true;
+  } else {
+    $('#f-key').placeholder = p?.hasKey ? 'Enter new key (leave blank to keep)' : 'sk-...';
+    $('#f-key-status').textContent = p?.hasKey ? `Configured: ${p.keyMask}` : 'Not set';
+    $('#prov-clear-key').hidden = !p?.hasKey;
+  }
   $('#prov-delete').hidden = !pid;
   $('#prov-reset').hidden = !(pid && p?.isPreset);
   $('#prov-test').hidden = !pid;
-  $('#prov-note').textContent = '';
+  $('#prov-note').textContent = demo ? 'Demo edits stay in browser memory only and reset on reload.' : '';
+  $('#prov-note').style.color = demo ? 'var(--amber)' : '';
   $('#provDialog').showModal();
 }
 
 $('#f-key').addEventListener('input', () => {
+  if (isDemoMode()) { $('#f-key').value = ''; keyAction = 'keep'; return; }
   keyAction = $('#f-key').value.trim() ? 'replace' : 'keep';
 });
 
 $('#prov-clear-key').addEventListener('click', () => {
+  if (isDemoMode()) return;
   keyAction = 'clear';
   $('#f-key').value = '';
   $('#f-key').placeholder = 'Key will be cleared on save';
@@ -975,13 +1028,46 @@ $('#prov-clear-key').addEventListener('click', () => {
 $('#prov-cancel').addEventListener('click', () => $('#provDialog').close());
 
 $('#prov-save').addEventListener('click', async () => {
-  const pid = (editingPid || $('#f-id').value || $('#f-label').value).trim().toLowerCase().replace(/\s+/g, '-');
+  const pid = editingPid || (isDemoMode()
+    ? sanitizeDemoId($('#f-id').value || $('#f-label').value)
+    : ($('#f-id').value || $('#f-label').value).trim().toLowerCase().replace(/\s+/g, '-'));
   if (!pid) { $('#prov-note').textContent = '✗ ID or label required'; return; }
-  const payload = {
-    label: $('#f-label').value.trim() || pid,
-    baseUrl: $('#f-baseurl').value.trim(),
-    api: $('#f-api').value,
-  };
+  const label = $('#f-label').value.trim() || pid;
+  const baseUrl = $('#f-baseurl').value.trim();
+  const apiDialect = $('#f-api').value;
+
+  if (isDemoMode()) {
+    if (baseUrl) {
+      try {
+        const parsed = new URL(baseUrl);
+        if (!/^https?:$/.test(parsed.protocol)) throw new Error('invalid protocol');
+      } catch {
+        $('#prov-note').style.color = 'var(--red)';
+        $('#prov-note').textContent = `✗ invalid baseUrl: ${baseUrl}`;
+        return;
+      }
+    }
+    if (apiDialect !== 'openai' && apiDialect !== 'anthropic') {
+      $('#prov-note').style.color = 'var(--red)';
+      $('#prov-note').textContent = '✗ unsupported api';
+      return;
+    }
+    STATE.providers[pid] = {
+      label,
+      baseUrl,
+      api: apiDialect,
+      hasKey: false,
+      keyMask: '',
+      isPreset: Object.hasOwn(DEMO_PRESETS, pid),
+    };
+    if (!Object.hasOwn(DEMO_PRESETS, pid)) delete MODELS[pid];
+    $('#provDialog').close();
+    rerenderUi();
+    toast(`Demo: updated ${pid} (in memory only)`);
+    return;
+  }
+
+  const payload = { label, baseUrl, api: apiDialect };
   if (keyAction === 'replace') payload.key = $('#f-key').value.trim();
   else if (keyAction === 'clear') payload.key = '';
   else if (!editingPid && $('#f-key').value.trim()) payload.key = $('#f-key').value.trim();
@@ -996,6 +1082,15 @@ $('#prov-save').addEventListener('click', async () => {
 
 $('#prov-delete').addEventListener('click', async () => {
   if (!editingPid) return;
+  if (isDemoMode()) {
+    const pid = editingPid;
+    delete STATE.providers[pid];
+    if (!Object.hasOwn(DEMO_PRESETS, pid)) delete MODELS[pid];
+    $('#provDialog').close();
+    rerenderUi();
+    toast(`Demo: removed ${pid} (in memory only)`);
+    return;
+  }
   const { ok, data } = await api('/api/providers/' + encodeURIComponent(editingPid), 'DELETE');
   if (!ok) { $('#prov-note').textContent = '✗ ' + (data.error || 'delete failed'); return; }
   delete MODELS[editingPid];
@@ -1006,6 +1101,14 @@ $('#prov-delete').addEventListener('click', async () => {
 
 $('#prov-reset').addEventListener('click', async () => {
   if (!editingPid) return;
+  if (isDemoMode()) {
+    const pid = editingPid;
+    if (Object.hasOwn(DEMO_PRESETS, pid)) STATE.providers[pid] = structuredClone(DEMO_PRESETS[pid]);
+    $('#provDialog').close();
+    rerenderUi();
+    toast(`Demo: reset ${pid} (in memory only)`);
+    return;
+  }
   const { ok, data } = await api(`/api/providers/${encodeURIComponent(editingPid)}/reset`, 'POST');
   if (!ok) { $('#prov-note').textContent = '✗ ' + (data.error || 'reset failed'); return; }
   delete MODELS[editingPid];
@@ -1017,6 +1120,11 @@ $('#prov-reset').addEventListener('click', async () => {
 $('#prov-test').addEventListener('click', async () => {
   if (!editingPid) return;
   const note = $('#prov-note');
+  if (isDemoMode()) {
+    note.style.color = 'var(--accent2)';
+    note.textContent = '✓ simulated · 42ms · "demo-pong (no API key or network call)"';
+    return;
+  }
   const p = STATE.providers[editingPid];
   const dirty = keyAction !== 'keep'
     || $('#f-baseurl').value.trim() !== (p?.baseUrl || '')
