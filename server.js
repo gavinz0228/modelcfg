@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   state, saveState, sanitizeId,
   fetchModels, modelError, bustModelCache,
-  adapters, agentStatus,
+  adapters, agentStatus, readJson, p,
 } from './core.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -28,8 +28,16 @@ async function handleApi(req, res, url) {
     return send({ providers: state.providers, agents: agentStatus() });
   }
   if ((m = url.pathname.match(/^\/api\/models\/([^/]+)$/))) {
-    const pid = m[1];
-    if (!state.providers[pid]) return send({ error: 'unknown provider' }, 404);
+    const pid = decodeURIComponent(m[1]);
+    if (!state.providers[pid]) {
+      // hermes stores custom providers in its own credential pool (custom:<host>-<port>-v1),
+      // not in our state — resolve the base_url from there so its models can still be listed
+      const auth = readJson(p('.hermes/auth.json'));
+      const entry = Object.entries(auth?.credential_pool || {})
+        .filter(([k]) => k === pid).flatMap(([, v]) => v)[0];
+      if (!entry?.base_url) return send({ error: 'unknown provider' }, 404);
+      state.providers[pid] = { label: pid, baseUrl: entry.base_url, api: 'openai', key: entry.key || '' };
+    }
     const models = await fetchModels(pid);
     return send({ provider: pid, models, error: modelError(pid) });
   }

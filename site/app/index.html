@@ -103,6 +103,7 @@
 <script>
 let STATE = { providers: {}, agents: [] };
 const modelsCache = {}; // pid -> [ids]
+const MSTATE = { errors: {} }; // pid -> error string (failed model fetch)
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -130,7 +131,7 @@ async function checkHealth(pid) {
   if (dot) dot.className = 'dot loading';
   const r = await api('/api/models/' + encodeURIComponent(pid));
   if (dot) dot.className = 'dot ' + ((r.models && r.models.length) || r.error === undefined ? 'ok' : 'bad');
-  if (r.models) modelsCache[pid] = r.models;
+  if (r.models) { modelsCache[pid] = r.models; if (r.error) MSTATE.errors[pid] = r.error; else delete MSTATE.errors[pid]; }
 }
 
 function renderProviders() {
@@ -170,15 +171,21 @@ function renderAgents() {
   }).join('');
   for (const a of STATE.agents) {
     fillProviderSelect(a.id, a.current?.provider);
-    onProviderChange(a.id);
+    onProviderChange(a.id, a.current?.model);
   }
 }
 
 function fillProviderSelect(agentId, selected) {
   const sel = $(`#sel-p-${agentId}`);
-  sel.innerHTML = Object.entries(STATE.providers)
+  const entries = Object.entries(STATE.providers);
+  // if the agent's current provider is not in the list (e.g. hermes' custom:* id),
+  // append it so the dropdown reflects reality instead of silently falling back
+  const extra = selected && !STATE.providers[selected]
+    ? `<option value="${esc(selected)}" selected>${esc(selected)}</option>`
+    : '';
+  sel.innerHTML = entries
     .map(([pid, p]) => `<option value="${esc(pid)}"${pid === selected ? ' selected' : ''}>${esc(p.label || pid)}</option>`)
-    .join('');
+    .join('') + extra;
 }
 
 async function onProviderChange(agentId, keepModel) {
@@ -189,13 +196,17 @@ async function onProviderChange(agentId, keepModel) {
   if (!modelsCache[pid]) {
     const r = await api('/api/models/' + encodeURIComponent(pid));
     modelsCache[pid] = r.models || [];
+    if (r.error) MSTATE.errors[pid] = r.error; else delete MSTATE.errors[pid];
   }
   const models = modelsCache[pid] || [];
   if (!models.length) {
-    selM.innerHTML = '<option value="">(fetch failed — type manually)</option>';
-    selM.insertAdjacentHTML('afterend', '');
-    // allow manual entry: turn into editable via prompt fallback
-    selM.dataset.manual = '1';
+    // no model list (offline / no key) — still show the agent's current model if we know it
+    const cur = STATE.agents.find(a => a.id === agentId)?.current;
+    const known = cur && cur.provider === pid && cur.model ? cur.model : null;
+    selM.innerHTML = known
+      ? `<option value="${esc(known)}" selected>${esc(known)}</option>`
+      : `<option value="">${MSTATE.errors?.[pid] ? '(offline)' : '(no models)'}</option>`;
+    selM.dataset.manual = known ? '' : '1';
   } else {
     selM.innerHTML = models.map(m => `<option value="${esc(m)}"${m === prev ? ' selected' : ''}>${esc(m)}</option>`).join('');
     delete selM.dataset.manual;
