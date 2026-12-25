@@ -1,109 +1,119 @@
 # modelcfg
 
-给所有 coding agent 一键切换 LLM provider / model 的本地 Web App + CLI。零依赖（Node ≥ 18）。原名 llm-switcher。
+Switch the LLM provider / model for every coding agent — a local Web UI + CLI. Zero dependencies (Node ≥ 18). Formerly *llm-switcher*.
 
 ## Quickstart
 
 ```bash
-npm i -g modelcfg      # 安装（或 brew / scoop / winget，见下）
-llms                   # 交互选 agent → provider → model
-llms pi omlx/qwen4     # 或直接一行切（模型名模糊匹配）
-llms ls                # 看所有 agent 当前用什么
+npm i -g modelcfg      # install (or brew / scoop / winget / AUR — see below)
+llms                   # interactive: agent → provider → model
+llms pi omlx/qwen4     # or one-liner (fuzzy model match)
+llms ls                # what is every agent using right now?
 ```
 
-Web UI：`npm start` → http://localhost:4517
+Web UI: `npm start` → http://localhost:4517
 
-## 安装
+## Install
 
 ```bash
-npm i -g modelcfg          # → 命令 modelcfg / llms / llm-switcher
-brew install gavinz0228/modelcfg/modelcfg   # Homebrew tap（依赖 node）
+npm i -g modelcfg                                        # commands: modelcfg / llms / llm-switcher
+brew install gavinz0228/modelcfg/modelcfg                # Homebrew tap (needs node)
 scoop bucket add modelcfg https://github.com/gavinz0228/scoop-modelcfg && scoop install modelcfg
-winget install GavinZ0228.modelcfg          # PR microsoft/winget-pkgs#516666 合并后
-yay -S modelcfg                             # AUR（pkgbuild/ 已备好，待推）
+winget install GavinZ0228.modelcfg                       # pending winget-pkgs#516666
+yay -S modelcfg                                          # AUR (pkgbuild/ ready, pending registration)
 ```
 
-开发 checkout：`npm link`；起 Web UI：`npm start` → http://localhost:4517
+Dev checkout: `npm link`; web UI: `npm start` → http://localhost:4517
 
 ## CLI
 
-不需要起服务，直接读写同一套配置文件。`modelcfg` / `llms` / `llm-switcher` 三个命令等价。
+No server needed — reads/writes the same config files. `modelcfg`, `llms` and `llm-switcher` are the same binary.
 
-### 给 agent 设模型
+### Set an agent's model
 
 ```bash
-modelcfg pi omlx/qwen4               # 一行切（模型名模糊匹配）
-modelcfg pi omlx qwen4               # 空格分隔也行
-modelcfg all deepseek/deepseek-chat  # 六个 agent 一起切
-modelcfg pi                          # 交互：provider → model
-modelcfg                             # 交互：agent → provider → model
+modelcfg pi omlx/qwen4               # one-liner (fuzzy model match)
+modelcfg pi omlx qwen4               # space-separated works too
+modelcfg all deepseek/deepseek-chat  # switch all six agents at once
+modelcfg pi                          # interactive: provider → model
+modelcfg                             # interactive: agent → provider → model
 ```
 
-交互流：先显示该 agent 当前配置 → 选 provider（当前项标 `← current` 并预选）→
-列出该 provider 全部模型供选 → 写配置并打印文件路径。
-TTY 里方向键 + 输入过滤；管道/脚本里自动回退编号列表。
+Interactive flow: shows the agent's current config → pick provider (current one is
+pre-selected and marked `← current`) → list all models for that provider → write the
+config and print the file path. Arrow keys + type-to-filter in a TTY; pipes/scripts
+fall back to a numbered list.
 
 ### API keys
 
 ```bash
-modelcfg keys                        # 列所有 provider 的 key（掩码）
-modelcfg key nvidia nvapi-xxx        # 设/更新 key（不给值则交互输入）
-modelcfg key-rm nvidia               # 清除 key
+modelcfg keys                        # list all providers' keys (masked)
+modelcfg key nvidia nvapi-xxx        # set/update a key (prompted if omitted)
+modelcfg key-rm nvidia               # clear a key
 ```
 
-### Providers 与模型
+### Providers and models
 
 ```bash
-modelcfg providers                   # provider 列表
-modelcfg models [provider]           # 列模型（不给 provider 则交互选）
-modelcfg test pi                     # 真发一条 ping 验证 pi 当前配置
-modelcfg test nvidia                 # 测 provider（交互选 model）
-modelcfg update                      # 自我更新（npm 装→npm i -g；git/link 开发装→git pull）
-modelcfg add myprov url=.. key=.. label=.. api=..   # 新增 provider（set 同义）
+modelcfg providers                   # list providers
+modelcfg models [provider]           # list models (interactive provider pick if omitted)
+modelcfg test pi                     # send a real ping to verify pi's current provider
+modelcfg test nvidia                 # test a provider (pick model interactively)
+modelcfg update                      # self-update (npm → npm i -g; git/link → git pull)
+modelcfg add myprov url=.. key=.. label=.. api=..   # add provider (set is an alias)
 modelcfg rm myprov
-modelcfg ls                          # 所有 agent 当前模型
+modelcfg ls                          # current model of every agent
 ```
 
-### 别名与优先级
+### Aliases and precedence
 
-- Agent 别名：`cc` / `claude-code` → claude，`codex-cli` → codex，`open-code` → opencode，`claw` → openclaw
-- 派发顺序：动词（ls / keys / models / …）优先于 agent 名；撞名时启动会打印警告
-- 兼容旧动词：`use <agent> <p>/<m>`、`use-all <p>/<m>`
+- Agent aliases: `cc` / `claude-code` → claude, `codex-cli` → codex, `open-code` → opencode, `claw` → openclaw
+- Dispatch order: verbs (ls / keys / models / …) win over agent names; a shadowed agent prints a warning at startup
+- Compat verbs: `use <agent> <p>/<m>`, `use-all <p>/<m>`
 
 ## Web UI
 
-`npm start` → http://localhost:4517：agent 卡片（当前模型 + provider/model 下拉 + 切换）、
-provider 管理（点 chip 编辑 key/URL）、健康检查与模型拉取。
+`npm start` → http://localhost:4517: agent cards (current model + provider/model
+dropdowns + switch), provider management (click a chip to edit key/URL), health
+checks and model fetching.
 
 ![modelcfg Web UI](docs/screenshot.png)
 
-## 管理的 Agent
+Also hosted (demo, state in Cloudflare KV): https://modelcfg.gavindev.com/app/
 
-| Agent | 写入的配置 |
+## Managed agents
+
+| Agent | Config written |
 |---|---|
-| pi | `~/.pi/agent/settings.json`（defaultProvider/defaultModel）+ `models-store.json` + `auth.json` |
-| Codex CLI | `~/.codex/config.toml`（`model` + `model_provider` + `[model_providers.*]`）|
-| OpenCode | `~/.config/opencode/opencode.json`（`model` + 自定义 provider 块）|
-| Hermes | `~/.hermes/config.yaml`（model 块）+ `auth.json` credential pool |
-| Claude Code | `~/.claude/settings.json`（`model`；第三方走 `ANTHROPIC_BASE_URL`）|
-| OpenClaw | `~/.clawdbot/clawdbot.json`（`agents.defaults.model.primary` + `models.providers`）|
+| pi | `~/.pi/agent/settings.json` (defaultProvider/defaultModel) + `models-store.json` + `auth.json` |
+| Codex CLI | `~/.codex/config.toml` (`model` + `model_provider` + `[model_providers.*]`) |
+| OpenCode | `~/.config/opencode/opencode.json` (`model` + custom provider block) |
+| Hermes | `~/.hermes/config.yaml` (model block) + `auth.json` credential pool |
+| Claude Code | `~/.claude/settings.json` (`model`; third-party via `ANTHROPIC_BASE_URL`) |
+| OpenClaw | `~/.clawdbot/clawdbot.json` (`agents.defaults.model.primary` + `models.providers`) |
 
-每次写入前自动备份为 `<file>.modelcfg.bak`。
+Every write is backed up as `<file>.modelcfg.bak`.
 
 ## Providers
 
-预设：Ollama、LM Studio、omlx、Anthropic、OpenAI、DeepSeek、MiniMax、NVIDIA NIM、OpenAI Codex (OAuth)。
-CLI（`modelcfg add`）或 UI 里可增删改（id / label / base URL / API 类型 / key），存储在 `~/.modelcfg/state.json`。
+Presets: Ollama, LM Studio, omlx, Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA NIM,
+OpenAI Codex (OAuth). Add/edit/remove via CLI (`modelcfg add`) or the UI; state lives
+in `~/.modelcfg/state.json`.
 
-- 本地服务（Ollama / LM Studio / omlx）会自动 `GET /v1/models` 拉模型列表 + 健康检查（绿点/红点）。
-- 云端 provider 需要在 UI 里填 API key（或改 `state.json`）。
+- Local services (Ollama / LM Studio / omlx) are health-checked and their model list
+  is fetched from `GET /v1/models`.
+- Cloud providers need an API key (CLI `modelcfg key` or the UI).
 
 ## API
 
 ```
-GET  /api/state                      # providers + 各 agent 当前模型
-GET  /api/models/:providerId         # 模型列表（5 分钟缓存）
-PUT  /api/providers/:id              # 保存 provider
+GET  /api/state                      # providers + current model per agent
+GET  /api/models/:providerId         # model list (5 min cache)
+PUT  /api/providers/:id              # save provider
 DELETE /api/providers/:id
 POST /api/agents/:agentId/switch     # {provider, model}
 ```
+
+## License
+
+MIT

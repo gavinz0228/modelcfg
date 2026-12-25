@@ -73,8 +73,8 @@ function pick(title, items, { prefilter = '', selected = null } = {}) {
       let start = Math.max(0, idx - MAX + 1);
       if (start + MAX > list.length) start = Math.max(0, list.length - MAX);
       const lines = [
-        `${c('bold', title)} ${c('dim', `(↑↓ 选择 · 输入过滤 · Enter 确认 · Esc 取消)` + (list.length > MAX ? ` · ${start + 1}-${Math.min(start + MAX, list.length)}/${list.length}` : ''))}`,
-        query ? `${c('cyan', '· ')}${query}${c('dim', '▏')}` : c('dim', '输入过滤…'),
+        `${c('bold', title)} ${c('dim', `(↑↓ select · type to filter · Enter confirm · Esc cancel)` + (list.length > MAX ? ` · ${start + 1}-${Math.min(start + MAX, list.length)}/${list.length}` : ''))}`,
+        query ? `${c('cyan', '· ')}${query}${c('dim', '▏')}` : c('dim', 'type to filter…'),
         ...list.slice(start, start + MAX).map((it, i) => {
           const label = typeof it === 'string' ? it : it.label;
           const cur = start + i === idx;
@@ -147,7 +147,7 @@ const doSwitch = (agentId, pid, model) => {
 
 function printAgents() {
   for (const r of agentStatus()) {
-    const cur = r.current ? `${c('cyan', r.current.provider || '?')} / ${r.current.model || '?'}` : c('amber', '(未设置)');
+    const cur = r.current ? `${c('cyan', r.current.provider || '?')} / ${r.current.model || '?'}` : c('amber', '(not set)');
     console.log(`  ${c('bold', r.label.padEnd(11))} ${cur}`);
   }
 }
@@ -187,7 +187,7 @@ async function pingProvider(pid, model) {
   if (!model) {
     const list = (await fetchModels(pid)) || [];
     if (list.length) {
-      const sel = await pick(`选 Model（${pid}）`, list);
+      const sel = await pick(`Select model (${pid})`, list);
       if (!sel) { console.log(c('dim', '(cancelled)')); return; }
       model = sel;
     } else {
@@ -208,7 +208,7 @@ async function pingProvider(pid, model) {
   try {
     res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
   } catch (e) {
-    throw new Error(`${pid}/${model} 连不上: ${String(e.cause || e.message || e)}`);
+    throw new Error(`${pid}/${model} unreachable: ${String(e.cause || e.message || e)}`);
   }
   const ms = Date.now() - t0;
   if (!res.ok) throw new Error(`${pid}/${model} → HTTP ${res.status}: ${(await res.text()).slice(0, 140)}`);
@@ -227,7 +227,7 @@ async function switchAgent(agentId, args = []) {
   if (!a) throw new Error(`unknown agent: ${agentId}`);
   const cur = a.read();
   console.log(`  ${c('bold', a.label)} ${c('dim', a.configPath)}`);
-  console.log(`  ${c('dim', '当前: ' + (cur ? cur.provider + ' / ' + cur.model : '(未设置)'))}`);
+  console.log(`  ${c('dim', 'Current: ' + (cur ? cur.provider + ' / ' + cur.model : '(not set)'))}`);
   let pid, model;
   const tok = args.find(x => x);
   if (tok?.includes('/')) {
@@ -244,7 +244,7 @@ async function switchAgent(agentId, args = []) {
   }
   if (!pid) {
     const items = Object.keys(state.providers).map(p => ({ id: p, label: `${p} — ${state.providers[p].label}` }));
-    const sel = await pick('选 Provider', items, { selected: cur?.provider });
+    const sel = await pick('Select provider', items, { selected: cur?.provider });
     if (!sel) return;
     pid = sel.id;
   }
@@ -256,7 +256,7 @@ async function switchAgent(agentId, args = []) {
       const hit = fuzzyOne(model, list);
       if (hit) model = hit;
       else {
-        const sel = await pick(`Model（${pid}，无精确匹配，选一个）`, list, { prefilter: model });
+        const sel = await pick(`Model (${pid}) — no exact match, pick one`, list, { prefilter: model });
         if (!sel) return;
         model = sel;
       }
@@ -264,7 +264,7 @@ async function switchAgent(agentId, args = []) {
   } else {
     const list = (await fetchModels(pid)) || [];
     if (list.length) {
-      const sel = await pick(`选 Model（${pid}）`, list, { selected: cur?.model });
+      const sel = await pick(`Select model (${pid})`, list, { selected: cur?.model });
       if (!sel) return;
       model = sel;
     }
@@ -279,7 +279,7 @@ async function interactive() {
     const cur = adapters[id].read?.();
     return { id, label: `${a.label}${cur ? c('dim', '  ·  ' + (cur.provider + '/' + cur.model)) : ''}` };
   });
-  const agent = await pick('选 Agent', agentItems);
+  const agent = await pick('Select agent', agentItems);
   if (!agent) return;
   await switchAgent(agent.id, []);
 }
@@ -317,13 +317,13 @@ async function updateNotice() {
   try {
     const cache = JSON.parse(fs.readFileSync(UPDATE_CACHE, 'utf8'));
     if (Date.now() - cache.at < 6 * 3600 * 1000) {
-      return semverGt(cache.latest, PKG.version) ? `↑ ${PKG.name} ${PKG.version} → ${cache.latest} 可更新：${PKG.name} update` : null;
+      return semverGt(cache.latest, PKG.version) ? `↑ ${PKG.name} ${PKG.version} → ${cache.latest} update available: ${PKG.name} update` : null;
     }
   } catch {}
   const latest = await latestVersion();
   if (!latest) return null;
   try { fs.mkdirSync(path.dirname(UPDATE_CACHE), { recursive: true }); fs.writeFileSync(UPDATE_CACHE, JSON.stringify({ at: Date.now(), latest })); } catch {}
-  return semverGt(latest, PKG.version) ? `↑ ${PKG.name} ${PKG.version} → ${latest} 可更新：${PKG.name} update` : null;
+  return semverGt(latest, PKG.version) ? `↑ ${PKG.name} ${PKG.version} → ${latest} update available: ${PKG.name} update` : null;
 }
 
 async function selfUpdate() {
@@ -331,22 +331,22 @@ async function selfUpdate() {
   if (mode === 'npm') {
     const latest = await latestVersion();
     if (latest && !semverGt(latest, PKG.version)) {
-      console.log(`  ${c('dim', `已是最新 ${PKG.version}`)}`);
+      console.log(`  ${c('dim', `up to date ${PKG.version}`)}`);
       try { fs.unlinkSync(UPDATE_CACHE); } catch {}
       return;
     }
     console.log(`  ${c('dim', `npm install -g ${PKG.name}@latest …`)}`);
     const r = spawnSync('npm', ['install', '-g', `${PKG.name}@latest`], { stdio: 'inherit' });
-    if (r.status !== 0) throw new Error('npm install -g 失败');
+    if (r.status !== 0) throw new Error('npm install -g failed');
     try { fs.unlinkSync(UPDATE_CACHE); } catch {}
     console.log(`  ${c('green', '✓')} ${PKG.name} → ${latest || 'latest'}`);
   } else if (mode === "winget") {
-    console.log(`  ${c("dim", "winget 安装：winget upgrade GavinZ0228.modelcfg")}`);
+    console.log(`  ${c("dim", "winget install: winget upgrade GavinZ0228.modelcfg")}`);
   } else {
     // dev checkout / npm link: pull the repo
     const root = path.dirname(new URL('../package.json', import.meta.url).pathname);
     const r = spawnSync('git', ['pull', '--ff-only'], { cwd: root, stdio: 'inherit' });
-    if (r.status !== 0) throw new Error('git pull 失败');
+    if (r.status !== 0) throw new Error('git pull failed');
     console.log(`  ${c('green', '✓')} pulled ${PKG.name}@${PKG.version} (${root})`);
   }
 }
@@ -354,33 +354,33 @@ async function selfUpdate() {
 // ---------- commands ----------
 
 const HELP = `
-${c('bold', 'modelcfg')} — 给所有 agent 换 LLM provider/model
+${c('bold', 'modelcfg')} — switch provider/model for every coding agent
 
-${c('bold', '模型（agent → provider/model）')}
-  modelcfg                          交互选择：agent → provider → model
-  modelcfg pi                       交互选 pi 的 provider/model
-  modelcfg pi omlx/qwen4            直接切（模型名模糊匹配）
-  modelcfg pi deepseek              选 provider 后交互选 model
-  modelcfg all omlx/qwen4           所有 agent 一起切
+${c('bold', 'Model (agent → provider/model)')}
+  modelcfg                          interactive: agent → provider → model
+  modelcfg pi                       interactive for pi: provider → model
+  modelcfg pi omlx/qwen4            direct switch (fuzzy model match)
+  modelcfg pi deepseek              pick provider, then choose model interactively
+  modelcfg all omlx/qwen4           switch every agent at once
 
 ${c('bold', 'API keys')}
-  modelcfg keys                     列出所有 provider 的 key（掩码）
-  modelcfg key <provider> [key]     设置/更新 key（不给值则交互输入，空=清除）
-  modelcfg key-rm <provider>        清除 key
+  modelcfg keys                     list keys per provider (masked)
+  modelcfg key <provider> [key]     set/update key (prompted if omitted; empty clears)
+  modelcfg key-rm <provider>        clear key
 
-${c('bold', 'Providers / 模型列表')}
-  modelcfg test [provider|agent] [model]   发一条 ping 验证连通/ key（可测 agent 当前配置）
-  modelcfg update                  自我更新（npm 装→npm i -g；git/link 装→git pull）
-  modelcfg providers                列出 providers
-  modelcfg models [provider]        列模型（不给 provider 则交互选）
-  modelcfg add <pid> [url=.. label=.. key=.. api=..]   新增 provider
-  modelcfg set <pid> [同上]          更新 provider
-  modelcfg rm <provider>            删除 provider
-  modelcfg ls                       列出 agent 及当前模型
+${c('bold', 'Providers / models')}
+  modelcfg test [provider|agent] [model]   send a ping to verify connectivity/key (agent uses its current config)
+  modelcfg update                  self-update (npm → npm i -g; git/link → git pull)
+  modelcfg providers                list providers
+  modelcfg models [provider]        list models (interactive provider pick if omitted)
+  modelcfg add <pid> [url=.. label=.. key=.. api=..]   add provider
+  modelcfg set <pid> [same as add]    update provider
+  modelcfg rm <provider>            remove provider
+  modelcfg ls                       list agents and current models
 
 ${c('bold', 'Agents')}  ${Object.keys(adapters).join(', ')}
-${c('dim', '别名: llms（与 modelcfg 等价）· agent 别名: cc/claude-code, codex-cli, open-code, claw')}
-${c('dim', '兼容: use <agent> <p>/<m> · use-all <p>/<m> · 同义: list=ls, ps=providers, key-list=keys, set-key=key, unset-key=key-rm, remove=rm')}
+${c('dim', 'alias: llms (same as modelcfg) · agent aliases: cc/claude-code, codex-cli, open-code, claw')}
+${c('dim', 'compat: use <agent> <p>/<m> · use-all <p>/<m> · synonyms: list=ls, ps=providers, key-list=keys, set-key=key, unset-key=key-rm, remove=rm')}
 `;
 
 const [cmd, ...args] = process.argv.slice(2);
@@ -391,7 +391,7 @@ const AGENT_ALIASES = { cc: 'claude', 'claude-code': 'claude', 'codex-cli': 'cod
 
 // verbs win over agent names in dispatch — surface any shadowing agents
 const shadowed = Object.keys(adapters).filter(a => VERBS.has(a));
-if (shadowed.length) console.error(c('amber', `⚠ agent 名被同名命令遮蔽（命令优先）: ${shadowed.join(', ')}`));
+if (shadowed.length) console.error(c('amber', `⚠ agent name shadowed by a verb (verbs win): ${shadowed.join(', ')}`));
 
 try {
   if (!cmd || cmd === 'help' || cmd === '-h' || cmd === '--help') {
@@ -404,11 +404,11 @@ try {
     printKeys();
   } else if (cmd === 'key' || cmd === 'set-key') {
     const pid = args[0];
-    if (!pid) throw new Error('用法: key <provider> [api-key]');
+    if (!pid) throw new Error('usage: key <provider> [api-key]');
     if (!state.providers[pid]) throw new Error(`unknown provider: ${pid}`);
     let k = args.slice(1).join(' ');
     if (!k) {
-      const typed = await askLine('key（留空清除）: ');
+      const typed = await askLine('key (empty clears): ');
       k = (typed ?? '').trim();
     }
     state.providers[pid].key = k;
@@ -424,7 +424,7 @@ try {
     let pid = args[0];
     if (!pid) {
       const items = Object.keys(state.providers).map(p => ({ id: p, label: `${p} — ${state.providers[p].label}` }));
-      const sel = await pick('选 Provider', items);
+      const sel = await pick('Select provider', items);
       pid = sel ? sel.id : null;
     }
     if (pid) {
@@ -438,30 +438,30 @@ try {
     if (adapters[pid]) {
       // test an agent's current provider/model
       const cur = adapters[pid].read();
-      if (!cur?.provider) throw new Error(`${adapters[pid].label} 还没设 provider/model`);
+      if (!cur?.provider) throw new Error(`${adapters[pid].label} has no provider/model set`);
       pid = cur.provider; model = model || cur.model;
     }
     if (!pid) {
       const items = Object.keys(state.providers).map(x => ({ id: x, label: `${x} — ${state.providers[x].label}` }));
-      const sel = await pick('选 Provider 测试', items);
+      const sel = await pick('Select provider to test', items);
       if (sel) pid = sel.id;
     }
     if (pid) await pingProvider(pid, model);
   } else if (cmd === 'update' || cmd === 'self-update' || cmd === 'upgrade') {
     await selfUpdate();
   } else if (cmd === 'set' || cmd === 'add') {
-    if (!args[0]) throw new Error('用法: set <provider> [label=.. url=.. key=.. api=..]');
+    if (!args[0]) throw new Error('usage: set <provider> [label=.. url=.. key=.. api=..]');
     const pid = sanitizeId(args[0]);
     const p = { ...(state.providers[pid] || { api: 'openai', key: '' }) };
     for (const kv of args.slice(1)) {
       const i = kv.indexOf('=');
-      if (i < 1) throw new Error('键值对格式: key=value');
+      if (i < 1) throw new Error('expected key=value');
       const [k, v] = [kv.slice(0, i), kv.slice(i + 1)];
       if (k === 'label') p.label = v;
       else if (/^url$/i.test(k)) p.baseUrl = v;
       else if (k === 'key') p.key = v;
       else if (k === 'api') p.api = v;
-      else throw new Error(`未知字段: ${k}`);
+      else throw new Error(`unknown field: ${k}`);
     }
     p.label = p.label || pid;
     state.providers[pid] = p;
@@ -470,13 +470,13 @@ try {
   } else if (cmd === 'use' || cmd === 'use-all') {
     if (cmd === 'use-all') {
       const tok = args.find(x => x);
-      if (!tok) throw new Error('用法: use-all <provider>/<model>');
+      if (!tok) throw new Error('usage: use-all <provider>/<model>');
       const i = tok.lastIndexOf('/');
       const [pid, model] = i > 0 ? [tok.slice(0, i), tok.slice(i + 1)] : args;
       for (const agentId of Object.keys(adapters)) doSwitch(agentId, pid, model);
     } else {
       const [agentId, ...rest] = args;
-      if (!agentId) throw new Error('用法: use <agent> <provider>/<model>');
+      if (!agentId) throw new Error('usage: use <agent> <provider>/<model>');
       await switchAgent(agentId, rest);
     }
   } else if (cmd === 'rm' || cmd === 'remove') {
@@ -488,7 +488,7 @@ try {
     // short form: modelcfg pi omlx/qwen4  ·  modelcfg all omlx/qwen4
     if (cmd === 'all') {
       const tok = args.find(x => x);
-      if (!tok?.includes('/')) throw new Error('用法: all <provider>/<model>');
+      if (!tok?.includes('/')) throw new Error('usage: all <provider>/<model>');
       const i = tok.lastIndexOf('/');
       const [pid, model] = [tok.slice(0, i), tok.slice(i + 1)];
       for (const agentId of Object.keys(adapters)) doSwitch(agentId, pid, model);
