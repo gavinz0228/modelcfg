@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LLM Switcher</title>
+<title>modelcfg — web UI</title>
 <style>
   :root {
     --bg: #0d1117; --card: #161b22; --border: #21262d; --text: #e6edf3;
@@ -69,6 +69,7 @@
 </style>
 </head>
 <body>
+<div id="hostedNote" hidden style="background:#d29922;color:#0b0e14;text-align:center;font-size:13px;padding:6px 12px">hosted demo — provider / agent state lives in Cloudflare KV, not your local config files</div>
 <header>
   <h1>modelcfg</h1>
   <span class="sub">给所有 agent 一键换 LLM provider / model</span>
@@ -264,6 +265,7 @@ $('#prov-delete').onclick = async () => {
   await load();
 };
 
+if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) document.getElementById("hostedNote").hidden = false;
 load();
 </script>
 </body>

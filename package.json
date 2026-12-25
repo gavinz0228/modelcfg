@@ -9,7 +9,9 @@
     "llm-switcher": "./bin/cli.js"
   },
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "deploy": "wrangler deploy",
+    "preview": "wrangler dev"
   },
   "license": "MIT",
   "repository": {
@@ -41,5 +43,8 @@
     "public",
     "README.md",
     "LICENSE"
-  ]
+  ],
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
 }

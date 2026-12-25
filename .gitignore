@@ -4,3 +4,10 @@ node_modules/
 bundle.mjs
 sea-config.json
 sea.prep.js
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
