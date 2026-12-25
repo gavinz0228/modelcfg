@@ -11,7 +11,7 @@ Switch the LLM provider and model for every coding agent — a zero-dependency C
 | [![npm](https://img.shields.io/npm/v/modelcfg?color=6ea8fe)](https://www.npmjs.com/package/modelcfg) | [![Node >= 18](https://img.shields.io/badge/node-%E2%89%A518-3fb950)](package.json) | [![Site](https://img.shields.io/badge/site-modelcfg.gavindev.com-0b0e14)](https://modelcfg.gavindev.com/) |
 | [![npm downloads](https://img.shields.io/npm/dm/modelcfg)](https://www.npmjs.com/package/modelcfg) | [![Zero dependencies](https://img.shields.io/badge/dependencies-0-7ee2b8)](package.json) | [![Web UI demo](https://img.shields.io/badge/demo-Web%20UI-58a6ff)](https://modelcfg.gavindev.com/app/) |
 | [![GitHub Release](https://img.shields.io/github/v/release/gavinz0228/modelcfg?color=6ea8fe)](https://github.com/gavinz0228/modelcfg/releases) | [![License MIT](https://img.shields.io/badge/license-MIT-7ee2b8)](LICENSE) | [![GitHub Stars](https://img.shields.io/github/stars/gavinz0228/modelcfg?style=flat)](https://github.com/gavinz0228/modelcfg) |
-| [![Homebrew Tap](https://img.shields.io/badge/homebrew-tap-blueviolet)](https://github.com/gavinz0228/homebrew-modelcfg) | [![Scoop Bucket](https://img.shields.io/badge/scoop-bucket-58a6ff)](https://github.com/gavinz0228/scoop-modelcfg) | [![winget](https://img.shields.io/badge/winget-GavinZ0228.modelcfg-0078d4)](https://github.com/microsoft/winget-pkgs/pull/516827) |
+| [![Homebrew Tap](https://img.shields.io/badge/homebrew-tap-blueviolet)](https://github.com/gavinz0228/homebrew-modelcfg) | [![Scoop Bucket](https://img.shields.io/badge/scoop-bucket-58a6ff)](https://github.com/gavinz0228/scoop-modelcfg) | [![winget](https://img.shields.io/badge/winget-GavinZ0228.modelcfg-0078d4)](https://github.com/microsoft/winget-pkgs/pull/516879) |
 
 ## Quickstart
 
@@ -29,7 +29,7 @@ modelcfg ui                # launch the local Web UI on http://127.0.0.1:4517
 npm i -g modelcfg                                        # npm (macOS / Linux / Windows)
 brew install gavinz0228/modelcfg/modelcfg                # Homebrew tap
 scoop bucket add modelcfg https://github.com/gavinz0228/scoop-modelcfg && scoop install modelcfg
-winget install GavinZ0228.modelcfg                       # pending winget-pkgs#516827
+winget install GavinZ0228.modelcfg                       # pending winget-pkgs#516879
 yay -S modelcfg                                          # AUR (pkgbuild/ ready, pending registration)
 ```
 

@@ -8,7 +8,7 @@ url="https://github.com/gavinz0228/modelcfg"
 license=(MIT)
 depends=(nodejs)
 source=("$pkgname-$pkgver.zip::$url/releases/download/v$pkgver/$pkgname-$pkgver.zip")
-sha256sums=('65343298c49c187594bb50e866346f1cebfd2ec91408659f0f162a6effc70866')
+sha256sums=('e2c030b9936db93687c596f7fd19cd4d47caa737a128c83bd4b653b508861a14')
 
 package() {
   cd "$srcdir"
