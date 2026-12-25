@@ -2,6 +2,17 @@
 
 给所有 coding agent 一键切换 LLM provider / model 的本地 Web App + CLI。零依赖（Node ≥ 18）。原名 llm-switcher。
 
+## Quickstart
+
+```bash
+npm i -g modelcfg      # 安装（或 brew / scoop / winget，见下）
+llms                   # 交互选 agent → provider → model
+llms pi omlx/qwen4     # 或直接一行切（模型名模糊匹配）
+llms ls                # 看所有 agent 当前用什么
+```
+
+Web UI：`npm start` → http://localhost:4517
+
 ## 安装
 
 ```bash
@@ -64,7 +75,7 @@ modelcfg ls                          # 所有 agent 当前模型
 `npm start` → http://localhost:4517：agent 卡片（当前模型 + provider/model 下拉 + 切换）、
 provider 管理（点 chip 编辑 key/URL）、健康检查与模型拉取。
 
-![LLM Switcher UI](docs/screenshot.png)
+![modelcfg Web UI](docs/screenshot.png)
 
 ## 管理的 Agent
 
@@ -77,12 +88,12 @@ provider 管理（点 chip 编辑 key/URL）、健康检查与模型拉取。
 | Claude Code | `~/.claude/settings.json`（`model`；第三方走 `ANTHROPIC_BASE_URL`）|
 | OpenClaw | `~/.clawdbot/clawdbot.json`（`agents.defaults.model.primary` + `models.providers`）|
 
-每次写入前自动备份为 `<file>.llm-switcher.bak`。
+每次写入前自动备份为 `<file>.modelcfg.bak`。
 
 ## Providers
 
 预设：Ollama、LM Studio、omlx、Anthropic、OpenAI、DeepSeek、MiniMax、NVIDIA NIM、OpenAI Codex (OAuth)。
-CLI（`llms add`）或 UI 里可增删改（id / label / base URL / API 类型 / key），存储在 `~/.llm-switcher/state.json`。
+CLI（`modelcfg add`）或 UI 里可增删改（id / label / base URL / API 类型 / key），存储在 `~/.modelcfg/state.json`。
 
 - 本地服务（Ollama / LM Studio / omlx）会自动 `GET /v1/models` 拉模型列表 + 健康检查（绿点/红点）。
 - 云端 provider 需要在 UI 里填 API key（或改 `state.json`）。
