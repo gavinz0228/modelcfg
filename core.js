@@ -50,13 +50,42 @@ saveState();
 // ---------- helpers ----------
 
 function readJson(p) { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } }
+// every write goes through here: back up once (keep the ORIGINAL pre-modelcfg file),
+// so `modelcfg restore` can always put things back the way they were
+function backupOnce(fp) {
+  const bak = fp + '.modelcfg.bak';
+  try { if (fs.existsSync(fp) && !fs.existsSync(bak)) fs.copyFileSync(fp, bak); } catch {}
+}
+function writeFile(fp, text) {
+  backupOnce(fp);
+  fs.mkdirSync(path.dirname(fp), { recursive: true });
+  fs.writeFileSync(fp, text);
+}
 function writeJson(p, obj) {
-  fs.mkdirSync(path.dirname(p), { recursive: true });
-  if (fs.existsSync(p)) {
-    const bak = p + '.modelcfg.bak';
-    try { fs.copyFileSync(p, bak); } catch {}
-  }
-  fs.writeFileSync(p, JSON.stringify(obj, null, 2) + '\n');
+  writeFile(p, JSON.stringify(obj, null, 2) + '\n');
+}
+
+// list of every config file modelcfg may touch, and its backup
+const CONFIG_FILES = [
+  () => p('.pi/agent/settings.json'),
+  () => p('.pi/agent/models-store.json'),
+  () => p('.pi/agent/auth.json'),
+  () => p('.codex/config.toml'),
+  () => p('.config/opencode/opencode.json'),
+  () => p('.hermes/config.yaml'),
+  () => p('.hermes/auth.json'),
+  () => p('.claude/settings.json'),
+  () => p('.clawdbot/clawdbot.json'),
+];
+function backups() {
+  return CONFIG_FILES.map(f => f()).filter(f => fs.existsSync(f + '.modelcfg.bak')).map(f => ({
+    file: f, bak: f + '.modelcfg.bak',
+  }));
+}
+function restoreAll() {
+  const list = backups();
+  for (const { file, bak } of list) fs.copyFileSync(bak, file);
+  return list;
 }
 const p = (...s) => path.join(HOME, ...s);
 
@@ -174,7 +203,7 @@ const adapters = {
       } else {
         t = t.replace(/\n+$/, '\n\n') + section;
       }
-      fs.writeFileSync(fp, t);
+      writeFile(fp, t);
       return 'config.toml updated (model + model_provider + section)';
     },
   },
@@ -262,7 +291,7 @@ const adapters = {
       } else {
         lines.unshift(`model:\n  default: ${model}\n  provider: ${hid}\n`);
       }
-      fs.writeFileSync(fp, lines.join('\n'));
+      writeFile(fp, lines.join('\n'));
       return `config.yaml + credential pool updated (provider id: ${hid})`;
     },
   },
@@ -345,7 +374,7 @@ function agentStatus() {
 export {
   HOME, STATE_DIR, STATE_FILE, PRESETS,
   state, saveState,
-  readJson, writeJson, p, sanitizeId, escapeRe,
+  readJson, writeJson, writeFile, backupOnce, p, sanitizeId, escapeRe,
   fetchModels, modelError, bustModelCache,
-  adapters, agentStatus,
+  adapters, agentStatus, backups, restoreAll,
 };

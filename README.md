@@ -72,6 +72,8 @@ modelcfg update                      # self-update (npm â†’ npm i -g; git/link â
 modelcfg add myprov url=.. key=.. label=.. api=..   # add provider (set is an alias)
 modelcfg rm myprov
 modelcfg ls                          # current model of every agent
+modelcfg backups                     # list .modelcfg.bak backups
+modelcfg restore                     # put every config back to its pre-modelcfg state
 ```
 
 ### Aliases and precedence

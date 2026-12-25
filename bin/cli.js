@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   state, saveState, adapters, agentStatus,
-  fetchModels, sanitizeId, readJson, p, STATE_DIR,
+  fetchModels, sanitizeId, readJson, p, STATE_DIR, backups, restoreAll,
 } from '../core.js';
 
 const C = {
@@ -373,7 +373,9 @@ ${c('bold', 'API keys')}
   modelcfg key-rm <provider>        clear key
 
 ${c('bold', 'Providers / models')}
-  modelcfg test [provider|agent] [model]   send a ping to verify connectivity/key (agent uses its current config)
+  llm-switcher restore                   restore every config from its first backup (.modelcfg.bak)
+  llm-switcher backups                   list available backups
+  llm-switcher test [provider|agent] [model]   发一条 ping 验证连通/ key（可测 agent 当前配置）
   modelcfg update                  self-update (npm → npm i -g; git/link → git pull)
   modelcfg providers                list providers
   modelcfg models [provider]        list models (interactive provider pick if omitted)
@@ -388,7 +390,7 @@ ${c('dim', 'compat: use <agent> <p>/<m> · use-all <p>/<m> · synonyms: list=ls,
 `;
 
 const [cmd, ...args] = process.argv.slice(2);
-const VERBS = new Set(['ls', 'list', 'providers', 'ps', 'models', 'keys', 'key', 'set-key', 'key-rm', 'unset-key', 'test', 'update', 'self-update', 'upgrade', 'use', 'use-all', 'set', 'add', 'rm', 'remove', 'help', '-h', '--help']);
+const VERBS = new Set(['ls', 'list', 'providers', 'ps', 'models', 'keys', 'key', 'set-key', 'key-rm', 'unset-key', 'test', 'update', 'self-update', 'upgrade', 'restore', 'undo', 'backups', 'use', 'use-all', 'set', 'add', 'rm', 'remove', 'help', '-h', '--help']);
 
 // agent aliases: short form accepts these too (alias → adapter key)
 const AGENT_ALIASES = { cc: 'claude', 'claude-code': 'claude', 'codex-cli': 'codex', 'open-code': 'opencode', claw: 'openclaw' };
@@ -451,6 +453,16 @@ try {
       if (sel) pid = sel.id;
     }
     if (pid) await pingProvider(pid, model);
+  } else if (cmd === 'backups' || cmd === 'bak') {
+    const list = backups();
+    if (!list.length) console.log(c('dim', 'no backups yet'));
+    for (const b of list) console.log('  ' + b.file.replace(process.env.HOME, '~'));
+  } else if (cmd === 'restore' || cmd === 'undo') {
+    const list = restoreAll();
+    if (!list.length) console.log(c('dim', 'no backups to restore'));
+    else {
+      for (const b of list) console.log(`  ${c('green', '✓')} restored ${b.file.replace(process.env.HOME, '~')}`);
+    }
   } else if (cmd === 'update' || cmd === 'self-update' || cmd === 'upgrade') {
     await selfUpdate();
   } else if (cmd === 'set' || cmd === 'add') {
