@@ -64,7 +64,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
     let file = url.pathname === '/' ? '/index.html' : url.pathname;
-    const fp = path.join(__dirname, 'public', path.normalize(file));
+    const fp = path.join(__dirname, 'site/app', path.normalize(file));
     if (!fp.startsWith(__dirname) || !fs.existsSync(fp)) { res.writeHead(404); return res.end('not found'); }
     const ext = path.extname(fp);
     const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }[ext] || 'application/octet-stream';

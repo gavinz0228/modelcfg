@@ -72,7 +72,7 @@
 <div id="hostedNote" hidden style="background:#d29922;color:#0b0e14;text-align:center;font-size:13px;padding:6px 12px">hosted demo — provider / agent state lives in Cloudflare KV, not your local config files</div>
 <header>
   <h1>modelcfg</h1>
-  <span class="sub">给所有 agent 一键换 LLM provider / model</span>
+  <span class="sub">Switch LLM provider / model for every coding agent</span>
 </header>
 <main>
   <h2>Providers</h2>
@@ -92,9 +92,9 @@
   </div>
   <div class="field"><label>API Key</label><input id="f-key" type="password" placeholder="sk-..."></div>
   <div class="actions">
-    <button class="ghost" id="prov-delete">删除</button>
-    <button class="ghost" id="prov-cancel">取消</button>
-    <button id="prov-save">保存</button>
+    <button class="ghost" id="prov-delete">Delete</button>
+    <button class="ghost" id="prov-cancel">Cancel</button>
+    <button id="prov-save">Save</button>
   </div>
 </dialog>
 
@@ -140,7 +140,7 @@ function renderProviders() {
        <span class="dot"></span>${esc(p.label || pid)}
        <span style="color:var(--muted);font-size:11px">${esc(shortUrl(p.baseUrl))}</span>
      </span>`).join('') +
-    `<span class="chip add" onclick="editProvider(null)">+ 添加 Provider</span>`;
+    `<span class="chip add" onclick="editProvider(null)">+ Add provider</span>`;
 }
 
 function shortUrl(u) { try { const x = new URL(u); return x.host; } catch { return u; } }
@@ -154,16 +154,16 @@ function renderAgents() {
         <div class="name">${esc(a.label)}</div>
         <div class="path">${esc(a.configPath)}</div>
       </div>
-      <div class="current">当前：${cur
+      <div class="current">Current: ${cur
         ? `<b>${esc(cur.provider || '?')} / ${esc(cur.model || '?')}</b>`
-        : '<span style="color:var(--amber)">未设置</span>'}</div>
+        : '<span style="color:var(--amber)">not set</span>'}</div>
       <div class="row">
         <select id="sel-p-${a.id}" onchange="onProviderChange('${a.id}')"></select>
         <select id="sel-m-${a.id}"></select>
       </div>
       <div class="row">
-        <button style="flex:1" onclick="doSwitch('${a.id}')">切换</button>
-        <button class="ghost" onclick="refreshModels('${a.id}')" title="重新拉取模型列表">↻</button>
+        <button style="flex:1" onclick="doSwitch('${a.id}')">Switch</button>
+        <button class="ghost" onclick="refreshModels('${a.id}')" title="Refresh model list">↻</button>
       </div>
       <div class="note" id="note-${a.id}"></div>
     </div>`;
@@ -185,14 +185,14 @@ async function onProviderChange(agentId, keepModel) {
   const pid = $(`#sel-p-${agentId}`).value;
   const selM = $(`#sel-m-${agentId}`);
   const prev = keepModel || selM.value;
-  selM.innerHTML = '<option>…加载中</option>';
+  selM.innerHTML = '<option>…loading</option>';
   if (!modelsCache[pid]) {
     const r = await api('/api/models/' + encodeURIComponent(pid));
     modelsCache[pid] = r.models || [];
   }
   const models = modelsCache[pid] || [];
   if (!models.length) {
-    selM.innerHTML = '<option value="">（拉取失败，可手输）</option>';
+    selM.innerHTML = '<option value="">(fetch failed — type manually)</option>';
     selM.insertAdjacentHTML('afterend', '');
     // allow manual entry: turn into editable via prompt fallback
     selM.dataset.manual = '1';
@@ -214,7 +214,7 @@ async function doSwitch(agentId) {
   const pid = $(`#sel-p-${agentId}`).value;
   let model = $(`#sel-m-${agentId}`).value;
   if ($(`#sel-m-${agentId}`).dataset.manual) {
-    model = prompt('模型 ID：', model || '');
+    model = prompt('Model id: ', model || '');
     if (!model) return;
   }
   const r = await api(`/api/agents/${agentId}/switch`, 'POST', { provider: pid, model });
@@ -224,7 +224,7 @@ async function doSwitch(agentId) {
     toast(`${agentId} → ${pid} / ${model}`);
     // update current display
     const card = document.querySelector(`.agent[data-agent="${agentId}"] .current`);
-    if (card && r.current) card.innerHTML = `当前：<b>${esc(r.current.provider)} / ${esc(r.current.model)}</b>`;
+    if (card && r.current) card.innerHTML = `Current: <b>${esc(r.current.provider)} / ${esc(r.current.model)}</b>`;
   } else {
     note.textContent = '✗ ' + (r.error || 'failed');
   }
@@ -235,7 +235,7 @@ let editingPid = null;
 function editProvider(pid) {
   editingPid = pid;
   const p = pid ? STATE.providers[pid] : null;
-  $('#provTitle').textContent = pid ? '编辑 Provider' : '添加 Provider';
+  $('#provTitle').textContent = pid ? 'Edit provider' : 'Add provider';
   $('#f-id').value = pid || ''; $('#f-id').disabled = !!pid;
   $('#f-label').value = p?.label || '';
   $('#f-baseurl').value = p?.baseUrl || '';
@@ -247,7 +247,7 @@ function editProvider(pid) {
 $('#prov-cancel').onclick = () => $('#provDialog').close();
 $('#prov-save').onclick = async () => {
   const pid = ($(`#f-id`).value || ($('#f-label').value || '').toLowerCase()).trim().replace(/\s+/g, '-');
-  if (!pid) return toast('需要 ID 或 Label');
+  if (!pid) return toast('ID or label required');
   await api('/api/providers/' + encodeURIComponent(pid), 'PUT', {
     label: $('#f-label').value || pid,
     baseUrl: $('#f-baseurl').value.trim(),
@@ -257,7 +257,7 @@ $('#prov-save').onclick = async () => {
   $('#provDialog').close();
   delete modelsCache[pid];
   await load();
-  toast('Provider 已保存');
+  toast('Provider saved');
 };
 $('#prov-delete').onclick = async () => {
   await api('/api/providers/' + encodeURIComponent(editingPid), 'DELETE');
