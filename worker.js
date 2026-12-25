@@ -86,6 +86,18 @@ export default {
       return json({ ok: true, note: 'hosted state updated (Cloudflare KV)', current: s.agents[m[1]] });
     }
 
+    // serve robots.txt ourselves — Cloudflare's managed block disallows AI crawlers,
+    // which kills GEO (we want AI search engines to be able to read us)
+    if (p === '/robots.txt') {
+      const robots = [
+        'User-agent: *',
+        'Allow: /',
+        '',
+        'Sitemap: https://modelcfg.gavindev.com/sitemap.xml',
+      ].join('\n');
+      return new Response(robots, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+    }
+
     // everything else → assets as-is (assets resolves /app/ directory index itself)
     return env.ASSETS.fetch(new Request(url.origin + p + url.search, req));
   },

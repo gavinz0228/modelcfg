@@ -29,7 +29,11 @@
       "description": "Switch the LLM provider and model for every coding agent — pi, Codex CLI, OpenCode, Hermes, Claude Code, OpenClaw — local (Ollama, LM Studio, omlx) or cloud (Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA). Zero-dependency CLI + web UI.",
       "url": "https://modelcfg.gavindev.com/",
       "license": "https://opensource.org/licenses/MIT",
-      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
       "downloadUrl": "https://www.npmjs.com/package/modelcfg",
       "sameAs": [
         "https://github.com/gavinz0228/modelcfg",
@@ -42,32 +46,91 @@
         {
           "@type": "Question",
           "name": "What is modelcfg?",
-          "acceptedAnswer": { "@type": "Answer", "text": "modelcfg is a zero-dependency CLI and web UI that switches the LLM provider and model for coding agents. It writes each agent's own config file format — pi, Codex CLI, OpenCode, Hermes, Claude Code and OpenClaw — for local providers (Ollama, LM Studio, omlx) or cloud providers (Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA NIM)." }
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "modelcfg is a zero-dependency CLI and web UI that switches the LLM provider and model for coding agents. It writes each agent's own config file format — pi, Codex CLI, OpenCode, Hermes, Claude Code and OpenClaw — for local providers (Ollama, LM Studio, omlx) or cloud providers (Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA NIM)."
+          }
         },
         {
           "@type": "Question",
           "name": "How do I switch an agent's model?",
-          "acceptedAnswer": { "@type": "Answer", "text": "One command: llms pi omlx/qwen4 (model names fuzzy-match), or run llms with no arguments for an interactive arrow-key picker that shows providers and models." }
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "One command: llms pi omlx/qwen4 (model names fuzzy-match), or run llms with no arguments for an interactive arrow-key picker that shows providers and models."
+          }
         },
         {
           "@type": "Question",
           "name": "Which coding agents does modelcfg support?",
-          "acceptedAnswer": { "@type": "Answer", "text": "pi, Codex CLI, OpenCode, Hermes, Claude Code and OpenClaw, each with its native config format; aliases cc, claude-code, codex-cli, open-code and claw are supported." }
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "pi, Codex CLI, OpenCode, Hermes, Claude Code and OpenClaw, each with its native config format; aliases cc, claude-code, codex-cli, open-code and claw are supported."
+          }
         },
         {
           "@type": "Question",
           "name": "Which LLM providers are available?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Presets: Ollama, LM Studio, omlx, Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA NIM and OpenAI Codex (OAuth), plus any custom OpenAI-compatible or Anthropic endpoint added with llms add." }
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Presets: Ollama, LM Studio, omlx, Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA NIM and OpenAI Codex (OAuth), plus any custom OpenAI-compatible or Anthropic endpoint added with llms add."
+          }
         },
         {
           "@type": "Question",
           "name": "How do I install modelcfg?",
-          "acceptedAnswer": { "@type": "Answer", "text": "npm i -g modelcfg, or brew install gavinz0228/modelcfg/modelcfg, scoop install modelcfg, winget install GavinZ0228.modelcfg, or yay -S modelcfg on Arch." }
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "npm i -g modelcfg, or brew install gavinz0228/modelcfg/modelcfg, scoop install modelcfg, winget install GavinZ0228.modelcfg, or yay -S modelcfg on Arch."
+          }
         },
         {
           "@type": "Question",
           "name": "Is modelcfg free?",
-          "acceptedAnswer": { "@type": "Answer", "text": "Yes — MIT license, zero dependencies, no server required for the CLI." }
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes — MIT license, zero dependencies, no server required for the CLI."
+          }
+        }
+      ]
+    },
+    {
+      "@type": "HowTo",
+      "name": "How to switch the LLM provider and model for a coding agent",
+      "totalTime": "PT1M",
+      "tool": [
+        {
+          "@type": "HowToTool",
+          "name": "modelcfg CLI or web UI"
+        }
+      ],
+      "step": [
+        {
+          "@type": "HowToStep",
+          "position": 1,
+          "name": "Install",
+          "text": "Install with npm i -g modelcfg (or brew, scoop, winget, AUR).",
+          "url": "https://modelcfg.gavindev.com/#install"
+        },
+        {
+          "@type": "HowToStep",
+          "position": 2,
+          "name": "Pick provider",
+          "text": "Run llms and choose a provider — Ollama, LM Studio, omlx, Anthropic, OpenAI, DeepSeek, MiniMax or NVIDIA NIM.",
+          "url": "https://modelcfg.gavindev.com/#how"
+        },
+        {
+          "@type": "HowToStep",
+          "position": 3,
+          "name": "Pick model",
+          "text": "Choose a model from the live list, or type a partial name such as llms pi omlx/qwen4.",
+          "url": "https://modelcfg.gavindev.com/#cli"
+        },
+        {
+          "@type": "HowToStep",
+          "position": 4,
+          "name": "Verify",
+          "text": "Run llms test pi to send a real ping and confirm the agent new provider responds.",
+          "url": "https://modelcfg.gavindev.com/#cli"
         }
       ]
     }
@@ -165,6 +228,7 @@
     <div class="logo">model<span>cfg</span></div>
     <div class="links">
       <a href="#features">Features</a>
+      <a href="#how">How</a>
       <a href="#cli">CLI</a>
       <a href="#ui">Web UI</a>
       <a href="#install">Install</a>
@@ -177,6 +241,7 @@
 <header>
   <div class="wrap">
     <h1>Switch the LLM for<br><span class="g">every coding agent.</span></h1>
+    <p class="sub-hero">A zero-dependency CLI + web UI that switches the provider and model across <b>pi, Codex CLI, OpenCode, Hermes, Claude Code</b> and <b>OpenClaw</b> — Ollama, LM Studio, omlx, Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA NIM.</p>
     <p class="tag">modelcfg writes provider &amp; model into pi, Codex CLI, OpenCode, Hermes, Claude&nbsp;Code and OpenClaw — local (Ollama, LM Studio, omlx) or cloud (Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA). Zero dependencies.</p>
     <div class="cmd"><span class="dollar">$</span> npm i -g modelcfg <button onclick="copyCmd(this)">copy</button></div>
     <div class="ctas">
@@ -237,6 +302,18 @@
   </div>
 </section>
 
+<section id="how">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <p class="sub">modelcfg does not proxy your traffic. It edits the config file each agent already reads — backed up first — so the agent makes requests directly to your chosen provider.</p>
+    <div class="grid g3">
+      <div class="card"><h3>1 · Pick provider</h3><p>Local endpoints (Ollama, LM Studio, omlx) are discovered and their models listed from /v1/models. Cloud providers use your key from <code>~/.modelcfg/state.json</code>.</p></div>
+      <div class="card"><h3>2 · Pick model</h3><p>Fuzzy match from the CLI (<code>llms pi omlx/qwen4</code>) or arrow-key picker in a TTY. The list is fetched live, cached 5 minutes.</p></div>
+      <div class="card"><h3>3 · Write &amp; verify</h3><p>modelcfg writes the agent-specific config (TOML / YAML / JSON), keeps a <code>.modelcfg.bak</code> backup, then proves it works with <code>llms test</code>.</p></div>
+    </div>
+  </div>
+</section>
+
 <section id="cli">
   <div class="wrap">
     <h2>Terminal first</h2>
@@ -280,6 +357,17 @@
 <span class="p">$</span> scoop install modelcfg</pre></div></div>
     <div class="panel" data-p="winget"><div class="term"><pre><span class="p">$</span> winget install GavinZ0228.modelcfg   <span class="c"># pending merge of winget-pkgs#516666</span></pre></div></div>
     <div class="panel" data-p="aur"><div class="term"><pre><span class="p">$</span> yay -S modelcfg                    <span class="c"># AUR registration reopening</span></pre></div></div>
+  </div>
+</section>
+
+<section id="why">
+  <div class="wrap">
+    <h2>Why modelcfg</h2>
+    <div class="grid g3">
+      <div class="card"><h3>vs. editing configs by hand</h3><p>Six agents, six formats. modelcfg knows them all and never loses a file — every edit is backed up.</p></div>
+      <div class="card"><h3>vs. a proxy gateway</h3><p>No extra hop, no latency, no single point of failure. Each agent talks to the provider directly; modelcfg only writes config.</p></div>
+      <div class="card"><h3>vs. one vendor's switcher</h3><p>Local and cloud alike, and it is not tied to one agent. Add any OpenAI-compatible or Anthropic endpoint.</p></div>
+    </div>
   </div>
 </section>
 
