@@ -1,6 +1,15 @@
 # modelcfg
 
+[![npm](https://img.shields.io/npm/v/modelcfg?color=6ea8fe)](https://www.npmjs.com/package/modelcfg)
+[![npm downloads](https://img.shields.io/npm/dm/modelcfg)](https://www.npmjs.com/package/modelcfg)
+[![license](https://img.shields.io/badge/license-MIT-7ee2b8)](LICENSE)
+[![site](https://img.shields.io/badge/site-modelcfg.gavindev.com-0b0e14)](https://modelcfg.gavindev.com/)
+[![brew](https://img.shields.io/badge/homebrew-tap-blueviolet)](https://github.com/gavinz0228/homebrew-modelcfg)
+[![winget](https://img.shields.io/badge/winget-GavinZ0228.modelcfg-0078d4)](https://github.com/microsoft/winget-pkgs/pull/516666)
+
 Switch the LLM provider / model for every coding agent — a local Web UI + CLI. Zero dependencies (Node ≥ 18). Formerly *llm-switcher*.
+
+**→ [modelcfg.gavindev.com](https://modelcfg.gavindev.com/) · [live Web UI demo](https://modelcfg.gavindev.com/app/)**
 
 ## Quickstart
 
