@@ -17,6 +17,7 @@ jobs:
           TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
         run: |
           set -euo pipefail
+          if [ -z "${TAP_TOKEN:-}" ]; then echo "TAP_TOKEN not set; skipping"; exit 0; fi
           V="${GITHUB_REF_NAME#v}"
           echo "version $V"
           URL="https://registry.npmjs.org/modelcfg/-/modelcfg-${V}.tgz"
@@ -46,6 +47,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [ -z "${TAP_TOKEN:-}" ]; then echo "TAP_TOKEN not set; skipping"; exit 0; fi
           V="${GITHUB_REF_NAME#v}"
           REL="v${V}"
           ZIP="modelcfg-${V}.zip"

@@ -9,7 +9,7 @@
 <meta property="og:description" content="One command (or one arrow-key flow) to swap provider & model across all your coding agents. Ollama, LM Studio, omlx, Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA.">
 <meta property="og:image" content="https://modelcfg.gavindev.com/screenshot.png">
 <meta property="og:image:width" content="2560">
-<meta property="og:image:height" content="1600">
+<meta property="og:image:height" content="1814">
 <meta property="og:url" content="https://modelcfg.gavindev.com/">
 <meta property="og:site_name" content="modelcfg">
 <meta property="og:type" content="website">
@@ -32,6 +32,7 @@
       "operatingSystem": "Linux, macOS, Windows (Node ≥ 18)",
       "description": "Switch the LLM provider and model for every coding agent — pi, Codex CLI, OpenCode, Hermes, Claude Code, OpenClaw — local (Ollama, LM Studio, omlx) or cloud (Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA). Zero-dependency CLI + web UI.",
       "url": "https://modelcfg.gavindev.com/",
+      "softwareVersion": "0.1.6",
       "license": "https://opensource.org/licenses/MIT",
       "offers": {
         "@type": "Offer",
@@ -312,8 +313,8 @@
       <div class="card"><h3>Interactive picker</h3><p>Arrow keys + type-to-filter; current provider pre-selected and marked. Pipes fall back to numbered lists.</p></div>
       <div class="card"><h3>Key registry</h3><p><code>modelcfg keys</code> shows masked keys per provider; set / clear without touching config files.</p></div>
       <div class="card"><h3>Live connectivity test</h3><p><code>modelcfg test pi</code> sends a real ping and reports latency + the model's reply.</p></div>
-      <div class="card"><h3>Self-update</h3><p><code>modelcfg update</code> knows npm, brew, winget, git checkouts — and tells you when a newer version exists.</p></div>
-      <div class="card"><h3>Web UI</h3><p>Agent cards with provider/model dropdowns, health dots, provider editor. <code>npm start</code> → localhost:4517.</p></div>
+      <div class="card"><h3>Backup &amp; restore</h3><p><code>modelcfg restore</code> rolls every config back to its original pre-modelcfg <code>.modelcfg.bak</code> snapshot.</p></div>
+      <div class="card"><h3>Web UI</h3><p><code>modelcfg ui</code> opens agent cards, batch switching, searchable model pickers, and health dots at localhost:4517.</p></div>
     </div>
   </div>
 </section>
@@ -371,7 +372,7 @@
     <div class="panel" data-p="brew"><div class="term"><pre><span class="p">$</span> brew install gavinz0228/modelcfg/modelcfg</pre></div></div>
     <div class="panel" data-p="scoop"><div class="term"><pre><span class="p">$</span> scoop bucket add modelcfg https://github.com/gavinz0228/scoop-modelcfg
 <span class="p">$</span> scoop install modelcfg</pre></div></div>
-    <div class="panel" data-p="winget"><div class="term"><pre><span class="p">$</span> winget install GavinZ0228.modelcfg   <span class="c"># pending merge of winget-pkgs#516666</span></pre></div></div>
+    <div class="panel" data-p="winget"><div class="term"><pre><span class="p">$</span> winget install GavinZ0228.modelcfg   <span class="c"># pending merge of winget-pkgs#516827</span></pre></div></div>
     <div class="panel" data-p="aur"><div class="term"><pre><span class="p">$</span> yay -S modelcfg                    <span class="c"># AUR registration reopening</span></pre></div></div>
   </div>
 </section>
@@ -410,7 +411,7 @@
       <a href="https://github.com/gavinz0228/modelcfg">GitHub</a> ·
       <a href="https://www.npmjs.com/package/modelcfg">npm</a> ·
       <a href="https://github.com/gavinz0228/modelcfg/releases">Releases</a> ·
-      <a href="https://github.com/microsoft/winget-pkgs/pull/516666">winget PR</a>
+      <a href="https://github.com/microsoft/winget-pkgs/pull/516827">winget PR</a>
     </div>
   </div>
 </footer>

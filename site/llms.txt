@@ -1,44 +1,131 @@
 # modelcfg
 
 > Switch the LLM provider and model for every coding agent — pi, Codex CLI,
-> OpenCode, Hermes, Claude Code, OpenClaw — local (Ollama, LM Studio, omlx)
-> or cloud (Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA NIM). Zero-dependency
-> CLI + web UI. MIT.
+> OpenCode, Hermes, Claude Code, and OpenClaw — across local runtimes (Ollama,
+> LM Studio, omlx) and cloud APIs (Anthropic, OpenAI, DeepSeek, MiniMax,
+> NVIDIA NIM, OpenAI Codex). Zero-dependency Node.js CLI + local Web UI. MIT.
 
-modelcfg writes provider/model into each agent's own config file format.
+`modelcfg` does not sit in the request path as a proxy. It reads and writes each
+coding agent's native configuration file format directly (JSON, TOML, or YAML),
+creates a one-time `.modelcfg.bak` backup of every original file before the
+first modification, and supports full restoration with `modelcfg restore`.
+
+## Quick facts
+
+- Package name: `modelcfg` (single binary/command `modelcfg`; formerly `llm-switcher`)
+- Runtime requirement: Node.js >= 18 (or standalone Windows `.exe` via Node SEA)
+- External dependencies: 0 runtime dependencies (`node:*` builtins only)
+- State directory: `~/.modelcfg/state.json` (auto-migrates from `~/.llm-switcher/` once)
+- Default local Web UI URL: `http://127.0.0.1:4517` (bound to loopback only)
+- License: MIT
 
 ## Install
 
 - npm: `npm i -g modelcfg`
-- Homebrew: `brew install gavinz0228/modelcfg/modelcfg`
-- Scoop: `scoop bucket add modelcfg https://github.com/gavinz0228/scoop-modelcfg && scoop install modelcfg`
-- winget: `winget install GavinZ0228.modelcfg`
-- AUR: `yay -S modelcfg`
+- Homebrew (macOS / Linux): `brew install gavinz0228/modelcfg/modelcfg`
+- Scoop (Windows): `scoop bucket add modelcfg https://github.com/gavinz0228/scoop-modelcfg && scoop install modelcfg`
+- winget (Windows): `winget install GavinZ0228.modelcfg`
+- AUR (Arch Linux): `yay -S modelcfg`
+- Windows standalone `.exe`: GitHub Releases (`modelcfg.exe`)
 
-## Core CLI
+## Supported coding agents
 
-- `modelcfg` — interactive picker: agent → provider → model (arrow keys)
-- `modelcfg <agent> <provider>/<model>` — one-line switch, fuzzy model match
-- `modelcfg all <provider>/<model>` — switch every agent at once
-- `modelcfg ls` — current model per agent
-- `modelcfg keys` / `modelcfg key <provider> <key>` / `modelcfg key-rm <provider>` — key registry
-- `modelcfg models [provider]` — list models
-- `modelcfg test [agent|provider]` — live round-trip ping with latency
-- `modelcfg update` — self-update per install method
-- `modelcfg add <provider> url=.. key=..` — add a provider
+| Agent | CLI ID | Aliases | Config files written | Format & fields |
+|---|---|---|---|---|
+| pi | `pi` | — | `~/.pi/agent/settings.json`, `models.json`, `models-store.json`, `auth.json` | JSON (`defaultProvider`, `defaultModel`, provider `models[]`, API key) |
+| Codex CLI | `codex` | `codex-cli` | `~/.codex/config.toml` | TOML (`model`, `model_provider`, `[model_providers.<id>]`, `[model_providers.<id>.http_headers]`) |
+| OpenCode | `opencode` | `open-code` | `~/.config/opencode/opencode.json` | JSON (`model` as `<provider>/<model>`, `provider.<id>` for custom/keyed providers) |
+| Hermes | `hermes` | — | `~/.hermes/config.yaml`, `~/.hermes/auth.json` | YAML (`model.default`, `model.provider`) + JSON (`credential_pool`) |
+| Claude Code | `claude` | `cc`, `claude-code` | `~/.claude/settings.json` | JSON (`model`; third-party routing via `env.ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL`, `ANTHROPIC_AUTH_TOKEN`) |
+| OpenClaw | `openclaw` | `claw` | `~/.clawdbot/clawdbot.json` | JSON (`agents.defaults.model.primary`, `models.providers.<id>`) |
 
-## Supported agents
+## Built-in provider presets
 
-pi, Codex CLI, OpenCode, Hermes, Claude Code, OpenClaw (aliases: cc, claude-code, codex-cli, open-code, claw).
+| ID | Label | Default Base URL | API Dialect |
+|---|---|---|---|
+| `ollama` | Ollama (local) | `http://localhost:11434/v1` | `openai` |
+| `lmstudio` | LM Studio (local) | `http://127.0.0.1:1234/v1` | `openai` |
+| `omlx` | omlx (local) | `http://localhost:2345/v1` | `openai` |
+| `anthropic` | Anthropic | `https://api.anthropic.com/v1` | `anthropic` |
+| `openai` | OpenAI | `https://api.openai.com/v1` | `openai` |
+| `deepseek` | DeepSeek | `https://api.deepseek.com/v1` | `openai` |
+| `minimax` | MiniMax | `https://api.minimax.io/v1` | `openai` |
+| `nvidia` | NVIDIA NIM | `https://integrate.api.nvidia.com/v1` | `openai` |
+| `openai-codex` | OpenAI Codex (OAuth) | `https://chatgpt.com/backend-api/codex` | `openai` |
 
-## Providers
+Custom providers can be added via `modelcfg add <id> url=<baseUrl> label=<name> key=<apiKey> api=<openai|anthropic> [wire=<responses|chat>]` or in the Web UI.
 
-Ollama, LM Studio, omlx, Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA NIM, OpenAI Codex (OAuth), plus any custom OpenAI-compatible or Anthropic endpoint.
+## Complete CLI command reference
+
+### Switching models
+
+- `modelcfg` — interactive arrow-key + type-to-filter picker: agent → provider → model (falls back to numbered prompts when piped or `TERM=dumb`)
+- `modelcfg <agent>` — interactive provider → model picker for one agent
+- `modelcfg <agent> <provider>/<model>` — one-line switch with fuzzy provider and fuzzy model matching (e.g. `modelcfg pi omlx/qwen4`)
+- `modelcfg <agent> <provider> <model>` — space-separated form
+- `modelcfg all <provider>/<model>` — switch all six agents at once (supports fuzzy provider and fuzzy model matching)
+- Compat aliases: `use <agent> <p>/<m>`, `use-all <p>/<m>`
+
+### Inspecting status & models
+
+- `modelcfg ls` — print every agent's current `provider / model` (supports `--json`)
+- `modelcfg providers` — list configured providers, base URLs, and key status (alias `ps`, supports `--json`)
+- `modelcfg models [provider]` — fetch live model list from `<baseUrl>/models` (supports `--json`)
+- `modelcfg test [provider|agent] [model]` — send a real chat completion / messages ping and print round-trip latency in ms + model reply (supports `--json`)
+
+### Managing keys & providers
+
+- `modelcfg keys` — list masked API keys across all providers (supports `--json`)
+- `modelcfg key <provider> [key]` — set or update an API key (prompts interactively if omitted)
+- `modelcfg key-rm <provider>` — clear a provider's API key
+- `modelcfg add <id> [url=.. label=.. key=.. api=.. wire=..]` — add or update a provider (`set` is an alias)
+- `modelcfg reset <preset>` — restore a built-in preset to its factory defaults
+- `modelcfg rm <provider>` — remove a provider (deleted presets stay deleted until re-added or reset)
+
+### Backups, restore, UI, and updates
+
+- `modelcfg backups` — list original `.modelcfg.bak` backup files (supports `--json`)
+- `modelcfg restore` — restore every backed-up config file to its original pre-modelcfg contents (`undo` is an alias; supports `--json`)
+- `modelcfg ui [--port 4517] [--host 127.0.0.1] [--open]` — start the local Web UI server (`web` and `serve` are aliases)
+- `modelcfg update` — self-update for npm/git installs, or print the package-manager upgrade command for Homebrew, Scoop, and winget
+- `modelcfg --version` / `-v` — print package name and version (supports `--json`)
+- `modelcfg help` / `--help` / `-h` — print CLI help
+
+## Local HTTP API & Web UI
+
+Starting `modelcfg ui` (or `npm start`) serves the Web UI and JSON API on `http://127.0.0.1:4517` (configurable via `PORT` / `HOST` or `--port` / `--host`):
+
+- `GET /api/state` — returns `{ mode, providers, agents, backupCount }`; provider API keys are masked (`hasKey`, `keyMask`) and raw keys are never serialized over HTTP
+- `GET /api/models/:providerId` — returns `{ provider, models, error, reason }` with a 5-minute cache for successes and 10-second cache for errors; pass `?refresh=1` to bypass cache
+- `PUT /api/providers/:id` — create/update a provider (`{ label, baseUrl, api, key, wireApi }`; omitting `key` preserves any existing key, `""` clears it)
+- `POST /api/providers/:id/reset` — reset a built-in preset to defaults
+- `DELETE /api/providers/:id` — delete a provider
+- `POST /api/agents/:agentId/switch` — switch one agent (or `agentId = "all"` for all six) with `{ provider, model }`
+- `POST /api/test` — send a live round-trip ping with `{ provider, model }` or `{ agent }`
+- `GET /api/backups` — list existing `.modelcfg.bak` backup paths
+- `POST /api/restore` — restore all original backed-up agent configs
+
+The Web UI provides:
+- Provider chips with live health states (online model count, `no key`, `offline`/`timeout`, checking)
+- An `all →` batch switcher bar for updating all six agents together
+- Per-agent cards with searchable model comboboxes (filter available models or type any custom model ID directly), live `Test` ping button, cache-busting refresh, and inline notes
+- Provider edit modal with key preservation, explicit key clear, preset reset, and connectivity test
+- Backups & Restore modal
+
+## Protocol & adapter behavior notes
+
+- **Claude Code (`claude`)**: Claude Code appends `/v1/messages` to `ANTHROPIC_BASE_URL`, so `modelcfg` automatically strips any trailing `/v1` when writing `ANTHROPIC_BASE_URL` for third-party endpoints (and clears `ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL`, and `ANTHROPIC_AUTH_TOKEN` when switching back to official `anthropic`).
+- **Codex CLI (`codex`)**: Top-level `model` and `model_provider` are updated strictly above the first `[table]` header. Existing `[model_providers.<id>]` and `[model_providers.<id>.*]` sub-tables (such as `http_headers`) are replaced cleanly as a unit so headers are never duplicated. `wire_api` defaults to `"responses"` for `openai`, `lmstudio`, `omlx`, and `openai-codex`, and `"chat"` for other providers (overridable via `wire=`).
+- **Hermes (`hermes`)**: Maps known providers or reuses matching `base_url` entries in `~/.hermes/auth.json` (`credential_pool`), or creates a `custom:<host>` entry; updates `model.default` and `model.provider` in `~/.hermes/config.yaml`.
+- **Backups**: Backup files (`<config>.modelcfg.bak`) are created only on the first write if no `.modelcfg.bak` already exists, ensuring `modelcfg restore` always returns to the true pre-`modelcfg` configuration rather than an intermediate switch.
+- **Test isolation**: Setting `MODELCFG_HOME=/path/to/dir` overrides the home directory used for `~/.modelcfg` and all agent config paths.
 
 ## Links
 
-- Site: https://modelcfg.gavindev.com/
-- Web UI demo: https://modelcfg.gavindev.com/app/
-- Source: https://github.com/gavinz0228/modelcfg
-- npm: https://www.npmjs.com/package/modelcfg
+- Homepage: https://modelcfg.gavindev.com/
+- Live Web UI Demo (Cloudflare KV): https://modelcfg.gavindev.com/app/
+- GitHub Repository: https://github.com/gavinz0228/modelcfg
+- npm Package: https://www.npmjs.com/package/modelcfg
 - Releases: https://github.com/gavinz0228/modelcfg/releases
+- Homebrew Tap: https://github.com/gavinz0228/homebrew-modelcfg
+- Scoop Bucket: https://github.com/gavinz0228/scoop-modelcfg

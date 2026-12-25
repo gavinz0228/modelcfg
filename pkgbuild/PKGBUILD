@@ -1,6 +1,6 @@
 # Maintainer: gavinz0228
 pkgname=modelcfg
-pkgver=0.1.0
+pkgver=0.1.6
 pkgrel=1
 pkgdesc="Switch the LLM provider/model for all your coding agents (pi, Codex CLI, OpenCode, Hermes, Claude Code, OpenClaw)"
 arch=(any)
@@ -12,12 +12,11 @@ sha256sums=('65343298c49c187594bb50e866346f1cebfd2ec91408659f0f162a6effc70866')
 
 package() {
   cd "$srcdir"
-  install -d "$pkgdir/usr/lib/$pkgname"
-  cp -r bin core.js server.js public package.json "$pkgdir/usr/lib/$pkgname/"
+  install -d "$pkgdir/usr/lib/$pkgname/site"
+  cp -r bin core.js server.js package.json "$pkgdir/usr/lib/$pkgname/"
+  cp -r site/app "$pkgdir/usr/lib/$pkgname/site/"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -d "$pkgdir/usr/bin"
-  for n in modelcfg; do
-    printf '#!/bin/sh\nexec node /usr/lib/%s/bin/cli.js "$@"\n' "$pkgname" > "$pkgdir/usr/bin/$n"
-    chmod +x "$pkgdir/usr/bin/$n"
-  done
+  printf '#!/bin/sh\nexec node /usr/lib/%s/bin/cli.js "$@"\n' "$pkgname" > "$pkgdir/usr/bin/modelcfg"
+  chmod +x "$pkgdir/usr/bin/modelcfg"
 }

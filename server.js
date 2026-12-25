@@ -1,89 +1,244 @@
-// modelcfg — HTTP server. Zero dependencies. Core logic in core.js.
+// modelcfg — local HTTP server for the Web UI. Zero external dependencies.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  state, saveState, sanitizeId,
-  fetchModels, modelError, bustModelCache,
-  adapters, agentStatus, readJson, p,
+  HOME,
+  publicProviders, setProvider, deleteProvider, resetPreset, resolveProvider,
+  fetchModels, modelMeta, pingProvider,
+  adapters, agentStatus, backups, restoreAll,
 } from './core.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT || 4517);
+const APP_ROOT = path.resolve(__dirname, 'site/app');
+const MAX_BODY_BYTES = 64 * 1024;
 
-// ---------- API ----------
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.json': 'application/json; charset=utf-8',
+};
 
-async function handleApi(req, res, url) {
-  const send = (obj, code = 200) => {
-    res.writeHead(code, { 'content-type': 'application/json' });
-    res.end(JSON.stringify(obj));
-  };
-  const body = await new Promise(r => {
-    let d = ''; req.on('data', c => (d += c)); req.on('end', () => { try { return r(JSON.parse(d || '{}')); } catch { return r({}); } });
+function sendJson(res, obj, code = 200) {
+  res.writeHead(code, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
   });
-
-  let m;
-  if (url.pathname === '/api/state') {
-    return send({ providers: state.providers, agents: agentStatus() });
-  }
-  if ((m = url.pathname.match(/^\/api\/models\/([^/]+)$/))) {
-    const pid = decodeURIComponent(m[1]);
-    if (!state.providers[pid]) {
-      // hermes stores custom providers in its own credential pool (custom:<host>-<port>-v1),
-      // not in our state — resolve the base_url from there so its models can still be listed
-      const auth = readJson(p('.hermes/auth.json'));
-      const entry = Object.entries(auth?.credential_pool || {})
-        .filter(([k]) => k === pid).flatMap(([, v]) => v)[0];
-      if (!entry?.base_url) return send({ error: 'unknown provider' }, 404);
-      state.providers[pid] = { label: pid, baseUrl: entry.base_url, api: 'openai', key: entry.key || '' };
-    }
-    const models = await fetchModels(pid);
-    return send({ provider: pid, models, error: modelError(pid) });
-  }
-  if ((m = url.pathname.match(/^\/api\/providers\/([^/]+)$/)) && req.method === 'PUT') {
-    const pid = sanitizeId(m[1]);
-    state.providers[pid] = { ...(state.providers[pid] || {}), ...body, label: body.label || pid };
-    bustModelCache(pid);
-    saveState();
-    return send({ ok: true, provider: state.providers[pid] });
-  }
-  if ((m = url.pathname.match(/^\/api\/providers\/([^/]+)$/)) && req.method === 'DELETE') {
-    delete state.providers[m[1]];
-    saveState();
-    return send({ ok: true });
-  }
-  if ((m = url.pathname.match(/^\/api\/agents\/([^/]+)\/switch$/)) && req.method === 'POST') {
-    const a = adapters[m[1]];
-    if (!a) return send({ error: 'unknown agent' }, 404);
-    const { provider: pid, model } = body;
-    const prov = state.providers[pid];
-    if (!prov || !model) return send({ error: 'provider and model required' }, 400);
-    const note = a.apply(pid, model, prov);
-    return send({ ok: true, note, current: a.read() });
-  }
-  return send({ error: 'not found' }, 404);
+  res.end(JSON.stringify(obj));
 }
 
-// ---------- server ----------
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', chunk => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(Object.assign(new Error('request body too large'), { statusCode: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      const text = Buffer.concat(chunks).toString('utf8').trim();
+      if (!text) return resolve({});
+      try {
+        const parsed = JSON.parse(text);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          return reject(Object.assign(new Error('JSON object expected'), { statusCode: 400 }));
+        }
+        resolve(parsed);
+      } catch {
+        reject(Object.assign(new Error('invalid JSON body'), { statusCode: 400 }));
+      }
+    });
+    req.on('error', reject);
+  });
+}
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
-  try {
-    if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
-    let file = url.pathname === '/' ? '/index.html' : url.pathname;
-    const fp = path.join(__dirname, 'site/app', path.normalize(file));
-    if (!fp.startsWith(__dirname) || !fs.existsSync(fp)) { res.writeHead(404); return res.end('not found'); }
-    const ext = path.extname(fp);
-    const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }[ext] || 'application/octet-stream';
-    res.writeHead(200, { 'content-type': type });
-    res.end(fs.readFileSync(fp));
-  } catch (e) {
-    res.writeHead(500, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ error: String(e) }));
+async function handleApi(req, res, url) {
+  const pathname = url.pathname;
+  let m;
+
+  if (pathname === '/api/state' && req.method === 'GET') {
+    return sendJson(res, {
+      mode: 'local',
+      providers: publicProviders(),
+      agents: agentStatus(),
+      backupCount: backups().length,
+    });
   }
-});
 
-server.listen(PORT, () => {
-  console.log(`modelcfg → http://localhost:${PORT}`);
-});
+  if ((m = pathname.match(/^\/api\/models\/([^/]+)$/)) && req.method === 'GET') {
+    const pid = decodeURIComponent(m[1]);
+    if (!resolveProvider(pid)) return sendJson(res, { error: 'unknown provider' }, 404);
+    const refresh = url.searchParams.get('refresh') === '1' || url.searchParams.get('refresh') === 'true';
+    const models = (await fetchModels(pid, { refresh })) || [];
+    return sendJson(res, { provider: pid, models, ...modelMeta(pid) });
+  }
+
+  if ((m = pathname.match(/^\/api\/providers\/([^/]+)\/reset$/)) && req.method === 'POST') {
+    const pid = decodeURIComponent(m[1]);
+    try {
+      resetPreset(pid);
+      return sendJson(res, { ok: true, id: pid, provider: publicProviders()[pid] });
+    } catch (e) {
+      return sendJson(res, { error: e.message }, 400);
+    }
+  }
+
+  if ((m = pathname.match(/^\/api\/providers\/([^/]+)$/)) && req.method === 'PUT') {
+    const pid = decodeURIComponent(m[1]);
+    const body = await readBody(req);
+    try {
+      const saved = setProvider(pid, body);
+      return sendJson(res, { ok: true, id: saved.id, provider: publicProviders()[saved.id] });
+    } catch (e) {
+      return sendJson(res, { error: e.message }, 400);
+    }
+  }
+
+  if ((m = pathname.match(/^\/api\/providers\/([^/]+)$/)) && req.method === 'DELETE') {
+    const pid = decodeURIComponent(m[1]);
+    if (!deleteProvider(pid)) return sendJson(res, { error: 'unknown provider' }, 404);
+    return sendJson(res, { ok: true });
+  }
+
+  if ((m = pathname.match(/^\/api\/agents\/([^/]+)\/switch$/)) && req.method === 'POST') {
+    const target = decodeURIComponent(m[1]);
+    const body = await readBody(req);
+    const pid = String(body.provider || '').trim();
+    const model = String(body.model || '').trim();
+    const prov = resolveProvider(pid);
+    if (!prov || !model) return sendJson(res, { error: 'provider and model required' }, 400);
+
+    if (target === 'all') {
+      const results = [];
+      for (const [id, adapter] of Object.entries(adapters)) {
+        const note = adapter.apply(pid, model, prov);
+        results.push({ id, label: adapter.label, note, current: adapter.read() });
+      }
+      return sendJson(res, {
+        ok: true,
+        note: `updated ${results.length} agents`,
+        results,
+        agents: agentStatus(),
+        backupCount: backups().length,
+      });
+    }
+
+    const adapter = adapters[target];
+    if (!adapter) return sendJson(res, { error: 'unknown agent' }, 404);
+    const note = adapter.apply(pid, model, prov);
+    return sendJson(res, {
+      ok: true,
+      note,
+      current: adapter.read(),
+      backupCount: backups().length,
+    });
+  }
+
+  if (pathname === '/api/test' && req.method === 'POST') {
+    const body = await readBody(req);
+    let pid = body.provider ? String(body.provider).trim() : '';
+    let model = body.model ? String(body.model).trim() : '';
+    if (body.agent && (!pid || !model)) {
+      const adapter = adapters[body.agent];
+      if (!adapter) return sendJson(res, { error: 'unknown agent' }, 404);
+      const cur = adapter.read();
+      if (!pid) pid = cur?.provider || '';
+      if (!model) model = cur?.model || '';
+    }
+    if (!pid || !model) return sendJson(res, { error: 'provider and model required' }, 400);
+    try {
+      const result = await pingProvider(pid, model);
+      return sendJson(res, result);
+    } catch (e) {
+      return sendJson(res, { ok: false, error: e.message }, 502);
+    }
+  }
+
+  if (pathname === '/api/backups' && req.method === 'GET') {
+    const list = backups().map(b => ({
+      file: b.file.replace(HOME, '~'),
+      bak: b.bak.replace(HOME, '~'),
+    }));
+    return sendJson(res, { backups: list });
+  }
+
+  if (pathname === '/api/restore' && req.method === 'POST') {
+    const restored = restoreAll().map(b => b.file.replace(HOME, '~'));
+    return sendJson(res, {
+      ok: true,
+      restored,
+      agents: agentStatus(),
+      backupCount: backups().length,
+    });
+  }
+
+  return sendJson(res, { error: 'not found' }, 404);
+}
+
+function createServer() {
+  return http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    try {
+      if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
+
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.writeHead(405);
+        return res.end('method not allowed');
+      }
+      const rel = url.pathname === '/' ? 'index.html' : url.pathname.replace(/^\/+/, '');
+      const fp = path.resolve(APP_ROOT, rel);
+      if (fp !== APP_ROOT && !fp.startsWith(APP_ROOT + path.sep)) {
+        res.writeHead(403);
+        return res.end('forbidden');
+      }
+      if (!fs.existsSync(fp) || !fs.statSync(fp).isFile()) {
+        res.writeHead(404);
+        return res.end('not found');
+      }
+      const ext = path.extname(fp);
+      res.writeHead(200, { 'content-type': MIME[ext] || 'application/octet-stream' });
+      if (req.method === 'HEAD') return res.end();
+      res.end(fs.readFileSync(fp));
+    } catch (e) {
+      const code = e?.statusCode || 500;
+      sendJson(res, { error: String(e?.message || e) }, code);
+    }
+  });
+}
+
+function startServer({
+  port = Number(process.env.PORT || 4517),
+  host = process.env.HOST || '127.0.0.1',
+  quiet = false,
+} = {}) {
+  const server = createServer();
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => {
+      server.off('error', reject);
+      const addr = server.address();
+      const boundPort = typeof addr === 'object' && addr ? addr.port : port;
+      if (!quiet) console.log(`modelcfg → http://${host}:${boundPort}`);
+      resolve({ server, port: boundPort, host });
+    });
+  });
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  startServer().catch(err => {
+    console.error('Failed to start server:', err.message);
+    process.exit(1);
+  });
+}
+
+export { createServer, startServer };

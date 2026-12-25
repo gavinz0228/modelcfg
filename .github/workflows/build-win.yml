@@ -37,11 +37,11 @@ jobs:
           # cross-platform zip for scoop / manual installs (sh + bat wrappers at the root)
           $z = "modelcfg-$ver"
           New-Item -ItemType Directory -Force $z | Out-Null
-          Copy-Item bin, core.js, server.js, public, package.json, README.md, LICENSE $z -Recurse
-          foreach ($n in 'modelcfg','llms','llm-switcher') {
-            "@echo off`nnode \"%~dp0bin\\cli.js\" %*" | Out-File -Encoding ascii "$z\$n.bat"
-            "#!/bin/sh`nexec node \"`$(dirname \"`$0\")/bin/cli.js\" \"`$@\"" | Out-File -Encoding ascii "$z/$n"
-          }
+          New-Item -ItemType Directory -Force "$z\site" | Out-Null
+          Copy-Item bin, core.js, server.js, package.json, README.md, LICENSE $z -Recurse
+          Copy-Item site\app "$z\site\app" -Recurse
+          "@echo off`nnode `"%~dp0bin\cli.js`" %*" | Out-File -Encoding ascii "$z\modelcfg.bat"
+          "#!/bin/sh`nexec node `"`$(dirname `"`$0`")/bin/cli.js`" `"`$@`"" | Out-File -Encoding ascii "$z/modelcfg"
           Compress-Archive -Path "$z/*" -DestinationPath "modelcfg-$ver.zip" -Force
           $zsha = (Get-FileHash "modelcfg-$ver.zip" -Algorithm SHA256).Hash
           gh release view $rel --repo $env:GITHUB_REPOSITORY *> $null
@@ -49,7 +49,7 @@ jobs:
           gh release upload $rel modelcfg.exe modelcfg-$ver.zip --clobber --repo $env:GITHUB_REPOSITORY
           echo "modelcfg.exe sha256: $sha"
           echo "modelcfg-$ver.zip sha256: $zsha"
-      - uses: actions/upload-artifact@v4
+      - uses: upload-artifact@v4
         with:
           name: modelcfg-win-x64
           path: modelcfg.exe
