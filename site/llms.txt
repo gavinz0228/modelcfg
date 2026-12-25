@@ -1,0 +1,45 @@
+# modelcfg
+
+> Switch the LLM provider and model for every coding agent — pi, Codex CLI,
+> OpenCode, Hermes, Claude Code, OpenClaw — local (Ollama, LM Studio, omlx)
+> or cloud (Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA NIM). Zero-dependency
+> CLI + web UI. MIT.
+
+modelcfg writes provider/model into each agent's own config file format.
+Commands `modelcfg`, `llms`, `llm-switcher` are the same binary.
+
+## Install
+
+- npm: `npm i -g modelcfg`
+- Homebrew: `brew install gavinz0228/modelcfg/modelcfg`
+- Scoop: `scoop bucket add modelcfg https://github.com/gavinz0228/scoop-modelcfg && scoop install modelcfg`
+- winget: `winget install GavinZ0228.modelcfg`
+- AUR: `yay -S modelcfg`
+
+## Core CLI
+
+- `llms` — interactive picker: agent → provider → model (arrow keys)
+- `llms <agent> <provider>/<model>` — one-line switch, fuzzy model match
+- `llms all <provider>/<model>` — switch every agent at once
+- `llms ls` — current model per agent
+- `llms keys` / `llms key <provider> <key>` / `llms key-rm <provider>` — key registry
+- `llms models [provider]` — list models
+- `llms test [agent|provider]` — live round-trip ping with latency
+- `llms update` — self-update per install method
+- `llms add <provider> url=.. key=..` — add a provider
+
+## Supported agents
+
+pi, Codex CLI, OpenCode, Hermes, Claude Code, OpenClaw (aliases: cc, claude-code, codex-cli, open-code, claw).
+
+## Providers
+
+Ollama, LM Studio, omlx, Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA NIM, OpenAI Codex (OAuth), plus any custom OpenAI-compatible or Anthropic endpoint.
+
+## Links
+
+- Site: https://modelcfg.gavindev.com/
+- Web UI demo: https://modelcfg.gavindev.com/app/
+- Source: https://github.com/gavinz0228/modelcfg
+- npm: https://www.npmjs.com/package/modelcfg
+- Releases: https://github.com/gavinz0228/modelcfg/releases

@@ -9,6 +9,71 @@
 <meta property="og:description" content="One command (or one arrow-key flow) to swap provider & model across all your coding agents. Ollama, LM Studio, omlx, Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA.">
 <meta property="og:image" content="/screenshot.png">
 <meta property="og:type" content="website">
+<link rel="canonical" href="https://modelcfg.gavindev.com/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="modelcfg — switch the LLM for every coding agent">
+<meta name="twitter:description" content="One command (or one arrow-key flow) to swap provider & model across pi, Codex CLI, OpenCode, Hermes, Claude Code and OpenClaw. Local or cloud, zero dependencies.">
+<meta name="twitter:image" content="https://modelcfg.gavindev.com/screenshot.png">
+<meta name="theme-color" content="#0b0e14">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0e14'/%3E%3Ctext x='16' y='23' font-size='19' font-family='monospace' fill='%237ee2b8' text-anchor='middle'%3Em%3C/text%3E%3C/svg%3E">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "name": "modelcfg",
+      "alternateName": "llm-switcher",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Linux, macOS, Windows (Node ≥ 18)",
+      "description": "Switch the LLM provider and model for every coding agent — pi, Codex CLI, OpenCode, Hermes, Claude Code, OpenClaw — local (Ollama, LM Studio, omlx) or cloud (Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA). Zero-dependency CLI + web UI.",
+      "url": "https://modelcfg.gavindev.com/",
+      "license": "https://opensource.org/licenses/MIT",
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+      "downloadUrl": "https://www.npmjs.com/package/modelcfg",
+      "sameAs": [
+        "https://github.com/gavinz0228/modelcfg",
+        "https://www.npmjs.com/package/modelcfg"
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "What is modelcfg?",
+          "acceptedAnswer": { "@type": "Answer", "text": "modelcfg is a zero-dependency CLI and web UI that switches the LLM provider and model for coding agents. It writes each agent's own config file format — pi, Codex CLI, OpenCode, Hermes, Claude Code and OpenClaw — for local providers (Ollama, LM Studio, omlx) or cloud providers (Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA NIM)." }
+        },
+        {
+          "@type": "Question",
+          "name": "How do I switch an agent's model?",
+          "acceptedAnswer": { "@type": "Answer", "text": "One command: llms pi omlx/qwen4 (model names fuzzy-match), or run llms with no arguments for an interactive arrow-key picker that shows providers and models." }
+        },
+        {
+          "@type": "Question",
+          "name": "Which coding agents does modelcfg support?",
+          "acceptedAnswer": { "@type": "Answer", "text": "pi, Codex CLI, OpenCode, Hermes, Claude Code and OpenClaw, each with its native config format; aliases cc, claude-code, codex-cli, open-code and claw are supported." }
+        },
+        {
+          "@type": "Question",
+          "name": "Which LLM providers are available?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Presets: Ollama, LM Studio, omlx, Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA NIM and OpenAI Codex (OAuth), plus any custom OpenAI-compatible or Anthropic endpoint added with llms add." }
+        },
+        {
+          "@type": "Question",
+          "name": "How do I install modelcfg?",
+          "acceptedAnswer": { "@type": "Answer", "text": "npm i -g modelcfg, or brew install gavinz0228/modelcfg/modelcfg, scoop install modelcfg, winget install GavinZ0228.modelcfg, or yay -S modelcfg on Arch." }
+        },
+        {
+          "@type": "Question",
+          "name": "Is modelcfg free?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes — MIT license, zero dependencies, no server required for the CLI." }
+        }
+      ]
+    }
+  ]
+}
+</script>
 <style>
   :root {
     --bg: #0b0e14; --bg2: #10141c; --card: #141926; --border: #232a3a;
@@ -87,6 +152,10 @@
   footer { border-top: 1px solid var(--border); padding: 30px 0 44px; color: var(--muted); font-size: 13px; }
   footer .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: space-between; }
   .kbd { font-family: var(--mono); background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 1px 7px; font-size: 12px; }
+  details.card summary { cursor: pointer; font-weight: 600; font-size: 14.5px; list-style: none; }
+  details.card summary::before { content: "+ "; color: var(--accent2); font-family: var(--mono); }
+  details.card[open] summary::before { content: "– "; }
+  details.card p { margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -99,6 +168,7 @@
       <a href="#cli">CLI</a>
       <a href="#ui">Web UI</a>
       <a href="#install">Install</a>
+      <a href="#faq">FAQ</a>
       <a href="https://github.com/gavinz0228/modelcfg">GitHub</a>
     </div>
   </div>
@@ -117,6 +187,7 @@
   </div>
 </header>
 
+<main>
 <section id="agents">
   <div class="wrap">
     <h2>One tool, six agents</h2>
@@ -211,6 +282,22 @@
     <div class="panel" data-p="aur"><div class="term"><pre><span class="p">$</span> yay -S modelcfg                    <span class="c"># AUR registration reopening</span></pre></div></div>
   </div>
 </section>
+
+<section id="faq">
+  <div class="wrap">
+    <h2>FAQ</h2>
+    <p class="sub">Quick answers — the same facts search and AI engines quote.</p>
+    <div class="grid g2" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
+      <details class="card" open><summary>What is modelcfg?</summary><p>A zero-dependency CLI + web UI that switches the LLM provider and model for coding agents — writing each agent's native config format, local or cloud.</p></details>
+      <details class="card"><summary>How do I switch an agent's model?</summary><p><code>llms pi omlx/qwen4</code> (fuzzy match), or bare <code>llms</code> for the arrow-key picker; <code>llms all p/m</code> switches every agent at once.</p></details>
+      <details class="card"><summary>Which agents are supported?</summary><p>pi, Codex CLI, OpenCode, Hermes, Claude Code, OpenClaw — plus aliases <span class="kbd">cc</span> <span class="kbd">claw</span> <span class="kbd">codex-cli</span>.</p></details>
+      <details class="card"><summary>Which providers?</summary><p>Ollama, LM Studio, omlx, Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA NIM, OpenAI Codex — and any custom OpenAI-compatible / Anthropic endpoint.</p></details>
+      <details class="card"><summary>How do I install?</summary><p><code>npm i -g modelcfg</code> — or brew / scoop / winget / AUR (see Install above).</p></details>
+      <details class="card"><summary>Is it free?</summary><p>MIT, zero dependencies, no server needed for the CLI.</p></details>
+    </div>
+  </div>
+</section>
+</main>
 
 <footer>
   <div class="wrap">
