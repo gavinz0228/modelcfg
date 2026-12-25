@@ -95,7 +95,7 @@ modelcfg ls --json                   # machine-readable JSON (works with ls/prov
 
 ![modelcfg Web UI](docs/screenshot.png)
 
-Also hosted (demo, state in Cloudflare KV): https://modelcfg.gavindev.com/app/
+Also hosted (simulated read-only demo — no real API keys or KV storage): https://modelcfg.gavindev.com/app/
 
 ## Managed agents
 
