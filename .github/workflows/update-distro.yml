@@ -1,0 +1,74 @@
+name: update distro manifests
+
+# on each v* tag: bump the Homebrew tap formula and the Scoop bucket manifest
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  brew:
+    runs-on: ubuntu-latest
+    steps:
+      - name: update homebrew-modelcfg formula
+        env:
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          V="${GITHUB_REF_NAME#v}"
+          echo "version $V"
+          URL="https://registry.npmjs.org/modelcfg/-/modelcfg-${V}.tgz"
+          SHA=""
+          for i in $(seq 1 20); do
+            if SHA=$(curl -fsSL "$URL" 2>/dev/null | shasum -a 256 | cut -d' ' -f1); then break; fi
+            echo "waiting for npm tarball…"; sleep 10
+          done
+          [ -n "${SHA:-}" ] || { echo "tarball not found: $URL"; exit 1; }
+          git clone -q "https://x-access-token:${TAP_TOKEN}@github.com/gavinz0228/homebrew-modelcfg.git" tap
+          cd tap
+          sed -i -E "s|modelcfg-[0-9]+\.[0-9]+\.[0-9]+\.tgz|modelcfg-${V}.tgz|; s|sha256 \"[0-9a-f]{64}\"|sha256 \"${SHA}\"|" Formula/modelcfg.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "tap already at ${V}"; else
+            git commit -qm "modelcfg ${V}"; git push -q; echo "tap updated to ${V}"
+          fi
+
+  scoop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: update scoop-modelcfg bucket
+        env:
+          TAP_TOKEN: ${{ secrets.TAP_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          V="${GITHUB_REF_NAME#v}"
+          REL="v${V}"
+          ZIP="modelcfg-${V}.zip"
+          # wait for the windows-exe workflow to publish the zip asset
+          for i in $(seq 1 40); do
+            if gh release view "$REL" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "$ZIP"; then break; fi
+            echo "waiting for $ZIP…"; sleep 15
+          done
+          gh release download "$REL" --repo "$GITHUB_REPOSITORY" -p "$ZIP" -D /tmp/z >/dev/null
+          SHA=$(sha256sum "/tmp/z/$ZIP" | cut -d' ' -f1)
+          echo "zip sha256: $SHA"
+          git clone -q "https://x-access-token:${TAP_TOKEN}@github.com/gavinz0228/scoop-modelcfg.git" bucket
+          cd bucket
+          V="$V" SHA="$SHA" node -e '
+            const fs=require("fs"); const f="bucket/modelcfg.json";
+            const m=JSON.parse(fs.readFileSync(f,"utf8"));
+            m.version=process.env.V; m.hash=process.env.SHA;
+            m.url="https://github.com/gavinz0228/modelcfg/releases/download/v"+process.env.V+"/modelcfg-"+process.env.V+".zip";
+            fs.writeFileSync(f, JSON.stringify(m,null,4)+"\n");
+          '
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "bucket already at ${V}"; else
+            git commit -qm "modelcfg ${V}"; git push -q; echo "bucket updated to ${V}"
+          fi

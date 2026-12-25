@@ -31,12 +31,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $rel = "v" + (node -pe "require('./package.json').version")
+          $ver = node -pe "require('./package.json').version"
+          $rel = "v" + $ver
           $sha = node -pe "require('crypto').createHash('sha256').update(require('fs').readFileSync('modelcfg.exe')).digest('hex').toUpperCase()"
+          # cross-platform zip for scoop / manual installs (sh + bat wrappers at the root)
+          $z = "modelcfg-$ver"
+          New-Item -ItemType Directory -Force $z | Out-Null
+          Copy-Item bin, core.js, server.js, public, package.json, README.md, LICENSE $z -Recurse
+          foreach ($n in 'modelcfg','llms','llm-switcher') {
+            "@echo off`nnode \"%~dp0bin\\cli.js\" %*" | Out-File -Encoding ascii "$z\$n.bat"
+            "#!/bin/sh`nexec node \"`$(dirname \"`$0\")/bin/cli.js\" \"`$@\"" | Out-File -Encoding ascii "$z/$n"
+          }
+          Compress-Archive -Path "$z/*" -DestinationPath "modelcfg-$ver.zip" -Force
+          $zsha = (Get-FileHash "modelcfg-$ver.zip" -Algorithm SHA256).Hash
           gh release view $rel --repo $env:GITHUB_REPOSITORY *> $null
           if ($LASTEXITCODE -ne 0) { gh release create $rel --repo $env:GITHUB_REPOSITORY --title "modelcfg $rel" --notes "Release $rel" }
-          gh release upload $rel modelcfg.exe --clobber --repo $env:GITHUB_REPOSITORY
+          gh release upload $rel modelcfg.exe modelcfg-$ver.zip --clobber --repo $env:GITHUB_REPOSITORY
           echo "modelcfg.exe sha256: $sha"
+          echo "modelcfg-$ver.zip sha256: $zsha"
       - uses: actions/upload-artifact@v4
         with:
           name: modelcfg-win-x64
