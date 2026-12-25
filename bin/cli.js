@@ -373,9 +373,9 @@ ${c('bold', 'API keys')}
   modelcfg key-rm <provider>        clear key
 
 ${c('bold', 'Providers / models')}
-  llm-switcher restore                   restore every config from its first backup (.modelcfg.bak)
-  llm-switcher backups                   list available backups
-  llm-switcher test [provider|agent] [model]   发一条 ping 验证连通/ key（可测 agent 当前配置）
+  modelcfg restore                   restore every config from its first backup (.modelcfg.bak)
+  modelcfg backups                   list available backups
+  modelcfg test [provider|agent] [model]   send a ping to verify connectivity/key
   modelcfg update                  self-update (npm → npm i -g; git/link → git pull)
   modelcfg providers                list providers
   modelcfg models [provider]        list models (interactive provider pick if omitted)
