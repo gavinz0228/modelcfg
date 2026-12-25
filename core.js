@@ -1,4 +1,4 @@
-// llm-switcher core — state, providers, agent adapters. Shared by server + CLI.
+// modelcfg core — state, providers, agent adapters. Shared by server + CLI.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';

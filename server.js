@@ -1,4 +1,4 @@
-// llm-switcher — HTTP server. Zero dependencies. Core logic in core.js.
+// modelcfg — HTTP server. Zero dependencies. Core logic in core.js.
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -77,5 +77,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`llm-switcher → http://localhost:${PORT}`);
+  console.log(`modelcfg → http://localhost:${PORT}`);
 });

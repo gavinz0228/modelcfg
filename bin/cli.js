@@ -379,7 +379,7 @@ ${c('bold', 'Providers / models')}
   modelcfg ls                       list agents and current models
 
 ${c('bold', 'Agents')}  ${Object.keys(adapters).join(', ')}
-${c('dim', 'alias: llms (same as modelcfg) · agent aliases: cc/claude-code, codex-cli, open-code, claw')}
+${c('dim', 'agent aliases: cc/claude-code, codex-cli, open-code, claw')}
 ${c('dim', 'compat: use <agent> <p>/<m> · use-all <p>/<m> · synonyms: list=ls, ps=providers, key-list=keys, set-key=key, unset-key=key-rm, remove=rm')}
 `;
 

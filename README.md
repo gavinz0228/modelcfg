@@ -7,7 +7,7 @@
 [![brew](https://img.shields.io/badge/homebrew-tap-blueviolet)](https://github.com/gavinz0228/homebrew-modelcfg)
 [![winget](https://img.shields.io/badge/winget-GavinZ0228.modelcfg-0078d4)](https://github.com/microsoft/winget-pkgs/pull/516666)
 
-Switch the LLM provider / model for every coding agent — a local Web UI + CLI. Zero dependencies (Node ≥ 18). Formerly *llm-switcher*.
+Switch the LLM provider / model for every coding agent — a local Web UI + CLI. Zero dependencies (Node ≥ 18). Formerly *llm-switcher* — the command is just `modelcfg`.
 
 **→ [modelcfg.gavindev.com](https://modelcfg.gavindev.com/) · [live Web UI demo](https://modelcfg.gavindev.com/app/)**
 
@@ -15,9 +15,9 @@ Switch the LLM provider / model for every coding agent — a local Web UI + CLI.
 
 ```bash
 npm i -g modelcfg      # install (or brew / scoop / winget / AUR — see below)
-llms                   # interactive: agent → provider → model
-llms pi omlx/qwen4     # or one-liner (fuzzy model match)
-llms ls                # what is every agent using right now?
+modelcfg                   # interactive: agent → provider → model
+modelcfg pi omlx/qwen4     # or one-liner (fuzzy model match)
+modelcfg ls                # what is every agent using right now?
 ```
 
 Web UI: `npm start` → http://localhost:4517
@@ -25,7 +25,7 @@ Web UI: `npm start` → http://localhost:4517
 ## Install
 
 ```bash
-npm i -g modelcfg                                        # commands: modelcfg / llms / llm-switcher
+npm i -g modelcfg                                        # one command: modelcfg
 brew install gavinz0228/modelcfg/modelcfg                # Homebrew tap (needs node)
 scoop bucket add modelcfg https://github.com/gavinz0228/scoop-modelcfg && scoop install modelcfg
 winget install GavinZ0228.modelcfg                       # pending winget-pkgs#516666
@@ -36,7 +36,7 @@ Dev checkout: `npm link`; web UI: `npm start` → http://localhost:4517
 
 ## CLI
 
-No server needed — reads/writes the same config files. `modelcfg`, `llms` and `llm-switcher` are the same binary.
+No server needed — reads/writes the same config files. There is just one command: `modelcfg`.
 
 ### Set an agent's model
 
