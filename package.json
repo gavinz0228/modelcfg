@@ -1,6 +1,6 @@
 {
   "name": "modelcfg",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Switch the LLM provider/model for all your coding agents (pi, Codex CLI, OpenCode, Hermes, Claude Code, OpenClaw) — local + cloud, zero dependencies",
   "type": "module",
   "bin": {
