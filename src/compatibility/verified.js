@@ -1,11 +1,9 @@
 // Exact versions with recorded upstream compatibility checks, published by CI.
 export const verified = {
   "pi": [
-    "1.12.0",
     "1.11.0"
   ],
   "codex": [
-    "0.180.0",
     "0.179.0",
     "0.120.0"
   ],
