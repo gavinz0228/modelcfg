@@ -16,6 +16,8 @@ const commands={
 try {
   const core=await import('../core.js');
   const adapter=core.adapters[id];
+  const banner=spawnSync(id,['--version'],{encoding:'utf8',cwd:home,timeout:15000});
+  console.log('Version probe',banner.status,banner.stdout?.slice(0,400),banner.stderr?.slice(0,400));
   const info=adapter.detect(true);
   console.log({id,version,info});
   assert.equal(info.version,version,'Installed version mismatch');

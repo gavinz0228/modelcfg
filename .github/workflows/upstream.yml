@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 12
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 6
       matrix: ${{ fromJSON(needs.discover.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v6
@@ -47,12 +47,12 @@ jobs:
           enable-cache: false
       - name: Install exact version on disposable runner
         env:
+          digest: ${{ matrix.digest }}
           PACKAGE: ${{ matrix.package }}
           VERSION: ${{ matrix.version }}
         run: |
           if [[ "$PACKAGE" == opencode-ai && "$VERSION" == 2.* ]]; then
             archive=opencode-linux-x64.tar.gz
-            digest=$(curl -fsSL "https://api.github.com/repos/anomalyco/opencode/releases/tags/v$VERSION" | jq -r --arg name "$archive" '.assets[]|select(.name==$name)|.digest')
             curl -fsSL "https://github.com/anomalyco/opencode/releases/download/v$VERSION/$archive" -o "$RUNNER_TEMP/$archive"
             echo "${digest#sha256:}  $RUNNER_TEMP/$archive" | sha256sum -c -
             mkdir -p "$RUNNER_TEMP/opencode-bin"
@@ -62,7 +62,7 @@ jobs:
             npm install --global "$PACKAGE@$VERSION"
           else
             git clone --depth 1 --branch "v$VERSION" https://github.com/NousResearch/hermes-agent.git "$RUNNER_TEMP/hermes"
-            uv venv --python 3.12 "$RUNNER_TEMP/venv"
+            uv venv --python 3.14 "$RUNNER_TEMP/venv"
             uv pip install --python "$RUNNER_TEMP/venv/bin/python" -e "$RUNNER_TEMP/hermes"
             echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
           fi

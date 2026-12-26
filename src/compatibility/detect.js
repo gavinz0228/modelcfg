@@ -36,7 +36,7 @@ export function detect(id,fresh=false) {
   if(isolated) status='isolated';
   else {
     const result=run(id,['--version']);
-    if(result.status===0)version=result.stdout.match(/\b\d+\.\d+\.\d+(?:-[\w.-]+)?/)?.[0]||null;
+    if(result.status===0)version=(result.stdout+'\n'+result.stderr).match(/\bv?(\d+\.\d+\.\d+(?:-[\w.-]+)?)/i)?.[1]||null;
     if(version) {
       const major=Number(version.split('.')[0]);
       const known=Number(registry[id].floor.split('.')[0]);
