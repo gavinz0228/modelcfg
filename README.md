@@ -200,8 +200,11 @@ the plan on HTTP 409.
 
 ## Tracking upstream releases
 
-After merge, [Agent compatibility](.github/workflows/upstream.yml) checks stable
-releases daily at 09:27 UTC. Each agent runs in a separate Linux job at its
+[Agent compatibility](.github/workflows/upstream.yml) checks stable
+releases hourly at minute 17 UTC. New or unverified targets trigger the full
+matrix. The 09:17 UTC and manual runs always test the full matrix. Discovery
+and schema downloads retry transient errors three times. Incomplete runs
+leave the verified list unchanged and update a shared tracking issue. Each agent runs in a separate Linux job at its
 latest, previous and configured baseline versions, with duplicate versions removed.
 See [the registry](src/compatibility/registry.js) and [recorded passes](src/compatibility/verified.js).
 

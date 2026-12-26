@@ -2,19 +2,21 @@ name: Agent compatibility
 on:
   workflow_dispatch:
   schedule:
-    - cron: '27 9 * * *'
+    - cron: '17 0-8,10-23 * * *'
+    - cron: '17 9 * * *'
   push:
-    branches: [codex/safe-switching-and-ui]
-    paths: [tools/probe.js, tools/upstream.js, .github/workflows/upstream.yml]
+    branches: [codex/reliable-upstream]
+    paths: [tools/check-schema.py, tools/report.js, tools/probe.js, tools/upstream.js, .github/workflows/upstream.yml]
 permissions:
   contents: read
 concurrency:
   group: agent-checks-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   discover:
     runs-on: ubuntu-latest
     outputs:
+      run: ${{ steps.releases.outputs.run }}
       matrix: ${{ steps.releases.outputs.matrix }}
     steps:
       - uses: actions/checkout@v6
@@ -23,10 +25,12 @@ jobs:
       - id: releases
         run: node tools/upstream.js
         env:
+          INCREMENTAL: ${{ github.event.schedule == '17 0-8,10-23 * * *' }}
           GH_TOKEN: ${{ github.token }}
   probe:
     name: native / ${{ matrix.id }} / ${{ matrix.version }}
     needs: discover
+    if: needs.discover.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     strategy:
@@ -72,10 +76,15 @@ jobs:
             uv pip install --python "$RUNNER_TEMP/venv/bin/python" -e "$RUNNER_TEMP/hermes"
             echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
           fi
+      - name: Fetch release schemas
+        if: matrix.id == 'pi' || matrix.id == 'codex'
+        run: python tools/check-schema.py "${{ matrix.id }}" "${{ matrix.version }}" --download
       - name: Check configuration and restore
+        env:
+          USE_CACHED_SCHEMA: '1'
         run: node tools/probe.js "${{ matrix.id }}" "${{ matrix.version }}"
   report:
-    if: always() && !cancelled() && github.ref == 'refs/heads/main'
+    if: always() && !cancelled() && github.ref == 'refs/heads/main' && needs.discover.outputs.run != 'false'
     needs: [discover, probe]
     runs-on: ubuntu-latest
     permissions:
