@@ -3,16 +3,16 @@ import assert from 'node:assert/strict';
 import { report } from '../tools/report.js';
 import { verified } from '../src/compatibility/verified.js';
 
-function setup(status,version,deny=false) {
+function setup(status,version,deny=false,step='Check configuration and restore',existing=[]) {
   const writes=[];
   const record=(name)=>async args=>{writes.push([name,args]);};
   const jobs=()=>{},issues=()=>{},pulls=()=>{};
   const sha='abcdef';
   const api={
-    paginate:async fn=>fn===jobs?[{name:'native / pi / '+version,conclusion:status}]:[],
+    paginate:async fn=>fn===jobs?[{name:'native / pi / '+version,conclusion:status,steps:[{name:step,conclusion:status}]}]:fn===issues?existing:[],
     rest:{
       actions:{listJobsForWorkflowRun:jobs},
-      issues:{listForRepo:issues,create:record('issue')},
+      issues:{listForRepo:issues,create:record('issue'),update:record('update')},
       pulls:{list:pulls,create:deny?async()=>{throw Error('permission')}:record('pr')},
       git:{getRef:async()=>({data:{object:{sha}}}),createRef:record('branch')},
       repos:{
@@ -44,4 +44,18 @@ test('a failing upstream release creates a compatibility issue without granting 
 test('PR permission failure leaves an actionable issue and failed check',async()=>{
   const {writes,run}=setup('success','1.999.0',true);
   await run();assert.deepEqual(writes.map(x=>x[0]),['branch','commit','issue','failed']);
+});
+test('schema outage preserves previous approval and updates one issue',async()=>{
+  const {writes,run}=setup('failure',verified.pi[0],false,'Fetch release schemas',
+    [{number:4,title:'Agent compatibility needs attention'}]);
+  await run();
+  assert.deepEqual(writes.map(w=>w[0]),['update','failed']);
+  assert.equal(writes[0][1].issue_number,4);
+  assert.match(writes[0][1].body,/Incomplete/);
+});
+test('failed validation plus blocked PR generates a single report',async()=>{
+  const {writes,run}=setup('failure',verified.pi[0],true);
+  await run();
+  assert.deepEqual(writes.map(w=>w[0]),['branch','commit','issue','failed']);
+  assert.match(writes[2][1].body,/permissions/);
 });
