@@ -30,28 +30,12 @@ function closeRL() {
   if (RL) { RL.close(); RL = null; }
 }
 
-const LINEQ = [];
-if (!process.stdin.isTTY && !process.argv.slice(2).some(a=>['ui','serve','web','--version','-v','--json','doctor','history','ls','providers','keys','backups'].includes(a))) {
-  const buf = Buffer.alloc(65536);
-  let n;
-  let input = '';
-  try {
-    while ((n = fs.readSync(0, buf, 0, 65536)) > 0) input += buf.toString('utf8', 0, n);
-  } catch {}
-  const lines = input.split('\n');
-  if (lines.at(-1) === '') lines.pop();
-  LINEQ.push(...lines);
-}
-
-function askLine(question) {
-  return new Promise(res => {
-    if (LINEQ.length) return res(LINEQ.shift());
-    if (!process.stdin.isTTY) return res(null);
-    if (question) process.stdout.write(question);
-    const rl = getRL();
-    rl.once('close', () => res(null));
-    rl.once('line', line => res(line.trim()));
-  });
+let inputLines;
+async function askLine(question) {
+  if (question && process.stdin.isTTY) process.stdout.write(question);
+  inputLines ??= getRL()[Symbol.asyncIterator]();
+  const {done,value}=await inputLines.next();
+  return done?null:value.trim();
 }
 
 function trunc(str, max) {
@@ -175,7 +159,7 @@ async function resolveProviderInput(rawPid, selected = null) {
     if (resolveProvider(pid)) return pid;
     const hit = fuzzyProvider(pid);
     if (Array.isArray(hit)) {
-      if(JSON_MODE || !process.stdin.isTTY && !LINEQ.length) throw new Error('Ambiguous provider: '+hit.join(', '));
+      if(JSON_MODE) throw new Error('Ambiguous provider: '+hit.join(', '));
       const sel = await pick('Provider', hit.map(id => ({ id, label: `${id} — ${state.providers[id].label}` })));
       return sel?.id || null;
     }
@@ -194,7 +178,7 @@ async function resolveModelInput(pid, rawModel, selected = null) {
     if (!list.length) return rawModel;
     const hit = fuzzyOne(rawModel, list);
     if (hit) return hit;
-    if(JSON_MODE || !process.stdin.isTTY && !LINEQ.length) throw new Error('Ambiguous or missing model: '+rawModel);
+    if(JSON_MODE) throw new Error('Ambiguous or missing model: '+rawModel);
     const sel = await pick(`Model (${pid}) — no exact match, pick one`, list, { prefilter: rawModel });
     return sel || null;
   }
