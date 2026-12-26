@@ -334,4 +334,5 @@ document.addEventListener('submit',e=>{
   e.preventDefault();run(e.target.id==='switch'?'switch':'save',e.submitter);
 });
 window.addEventListener('hashchange',()=>render().catch(error));
-render().then(()=>{presets=structuredClone(state.providers)}).catch(error);
+render().then(()=>{presets=structuredClone(state.providers);
+  if(demo()&&location.hostname==='modelcfg.gavindev.com')import('/visit.js').catch(()=>{})}).catch(error);
