@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // modelcfg CLI — interactive picker, short commands, and local Web UI launcher.
+import { preference, reportUsage } from '../src/telemetry.js';
 import readline from 'node:readline';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -445,6 +446,7 @@ ${c('bold', 'API Keys & Providers')}
 ${c('bold', 'State & Backups')}
   modelcfg ls                           list agents and current models
   modelcfg backups                      list original .modelcfg.bak backups
+  modelcfg telemetry [status|on|off]    optional daily version count (off by default)
   modelcfg doctor                       check versions and configuration
   modelcfg diff [agent|all] <p>/<m>     preview a change without writing
   modelcfg history                      list snapshots, newest first
@@ -461,7 +463,7 @@ ${c('dim', 'aliases: cc/claude-code, codex-cli, open-code, claw · compat: use, 
 `;
 
 const VERBS = new Set([
-  'doctor','diff','history','all','ls', 'list', 'providers', 'ps', 'models', 'keys', 'key', 'set-key', 'key-rm', 'unset-key',
+  'telemetry','doctor','diff','history','all','ls', 'list', 'providers', 'ps', 'models', 'keys', 'key', 'set-key', 'key-rm', 'unset-key',
   'test', 'update', 'self-update', 'upgrade', 'restore', 'undo', 'backups', 'bak',
   'use', 'use-all', 'set', 'add', 'reset', 'rm', 'remove', 'ui', 'web', 'serve',
   'help', '-h', '--help', '-v', '--version',
@@ -475,6 +477,16 @@ let keepAlive = false;
 async function main() {
 try {
   if(dryRun && !['diff','restore','undo','all','use','use-all'].includes(cmd) && !Object.hasOwn(adapters,resolveAgentId(cmd)))throw new Error('Dry run supports switch, undo and restore only');
+  if(cmd==='telemetry'){
+    if(args.length>1)throw Error('Use telemetry on, off or status');
+    const status=preference(STATE_DIR,args[0]);
+    console.log(JSON_MODE?JSON.stringify(status):
+      'Daily version reporting: '+(status.enabled?(status.paused?'paused':'on'):'off')+
+      '. Sends only modelcfg version to modelcfg.gavindev.com once per UTC day. Disable: modelcfg telemetry off');
+    return;
+  }
+  if(!dryRun && !['diff','help','--help','-h','--version','-v','update','self-update','upgrade'].includes(cmd))
+    await reportUsage(STATE_DIR,PKG.version);
   if(cmd==='doctor'){
     const rows=agentStatus(true);
     if(JSON_MODE)console.log(JSON.stringify(rows,null,2));

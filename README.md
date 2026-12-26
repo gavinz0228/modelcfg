@@ -229,3 +229,22 @@ npm run build:sea   # bundle the CLI into bundle.cjs for Windows SEA
 ## License
 
 MIT
+
+## Optional usage reporting
+
+Usage reports are off by default. Run `modelcfg telemetry status`, `modelcfg telemetry on`
+or `modelcfg telemetry off`. Opted-in clients attempt one version-only report per
+UTC day. CI, dry runs and nonempty `DO_NOT_TRACK` or `MODELCFG_NO_TELEMETRY`
+skip reporting. The npm update notice is independent. See [privacy](https://modelcfg.gavindev.com/privacy/).
+
+### Operator setup
+
+Deploy the Worker with the SQLite Durable Object migration in wrangler.jsonc.
+Set a unique random 32–128 character printable ASCII password (no spaces) via
+`npx wrangler secret put STATS_PASSWORD`. Never commit the value. Visit
+`https://modelcfg.gavindev.com/admin/usage` over HTTPS with username `admin`
+in a private window. Close the window to clear cached HTTP Basic credentials.
+Without the secret the page returns 404. Do not cache the admin route.
+Counts start on deployment and are approximate. Public reports can be forged.
+Consider a Cloudflare rate limit on POST /api/usage. Only daily totals are stored
+by the counter. Worker request logs have separate settings and retention.

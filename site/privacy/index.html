@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy · modelcfg</title>
+<style>body{max-width:680px;margin:6vh auto;padding:0 24px;color:#173c32;background:#f6f8f6;font:17px/1.65 system-ui}a{color:#11664e}h1,h2{line-height:1.2;letter-spacing:-.03em}code{overflow-wrap:anywhere}</style>
+<a href="/">← modelcfg</a>
+<h1>What gets counted</h1>
+<h2>Local usage reports are off by default</h2>
+<p>With <code>modelcfg telemetry on</code>, the CLI sends its own version number to modelcfg.gavindev.com at most once per UTC day on a normal invocation. No installation ID, command, model, provider, path, prompt, key or configuration is included. A local day marker prevents repeat reports. The local UI does not load the website counter.</p>
+<p>Check with <code>modelcfg telemetry status</code>. Stop with <code>modelcfg telemetry off</code>. Setting <code>DO_NOT_TRACK=1</code> or <code>MODELCFG_NO_TELEMETRY=1</code> pauses reports. The existing npm update check is separate.</p>
+<h2>Website and hosted demo</h2>
+<p>The homepage and demo send “visit” once a day per browser storage area and “view” on later loads. Only the UTC date is stored in your browser under <code>modelcfg.visit.day</code>. No browser ID is generated. We skip these reports with Do Not Track, Global Privacy Control or unavailable storage. A cleared browser can count again.</p>
+<p>Our statistics database keeps daily totals for a rolling 30-day window and removes older rows on the next access. Missing pages are counted as likely probes or other misses. Only the administrator can view the dashboard.</p>
+<p>Cloudflare processes network metadata including IP addresses and may retain request logs separately. Never put credentials in a URL. The demo uses sample configurations.</p></html>

@@ -1,5 +1,6 @@
-// modelcfg hosted demo: pure read-only simulated /api/* responses (no KV, no API keys,
-// no outbound fetches), /app/* serves the web UI, everything else serves static assets.
+// The agent demo remains simulated. Usage and admin endpoints are separate.
+import {admin,record,countMissing} from './insights.js';
+export { DailyCounts } from './insights.js';
 const PRESETS = {
   ollama:   { label: 'Ollama (local)',   baseUrl: 'http://localhost:11434/v1', api: 'openai' },
   lmstudio: { label: 'LM Studio (local)', baseUrl: 'http://127.0.0.1:1234/v1',  api: 'openai' },
@@ -69,9 +70,12 @@ const json = (obj, code = 200) =>
   });
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const p = url.pathname;
+    if(p==='/admin/usage'||p==='/admin/usage/')return admin(req,env);
+    if(p==='/api/usage')return record(req,env);
+    if(p==='/favicon.ico')return Response.redirect(url.origin+'/favicon.svg',302);
     let m;
 
     if (p === '/api/state' && req.method === 'GET') {
@@ -153,6 +157,8 @@ export default {
       return new Response(robots, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
     }
 
-    return env.ASSETS.fetch(new Request(url.origin + p + url.search, req));
+    const response=await env.ASSETS.fetch(req);
+    if(response.status===404)countMissing(env,ctx,p);
+    return response;
   },
 };
