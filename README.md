@@ -33,7 +33,7 @@ winget install GavinZ0228.modelcfg                       # pending winget-pkgs#5
 yay -S modelcfg                                          # AUR (pkgbuild/ ready, pending registration)
 ```
 
-Dev checkout: `npm link`; local Web UI: `modelcfg ui` or `npm start` → `http://127.0.0.1:4517`.
+Dev checkout (Node 22 or 24): `npm ci && npm link`; local Web UI: `modelcfg ui` or `npm start` → `http://127.0.0.1:4517`.
 
 ## CLI
 
@@ -44,7 +44,7 @@ No server needed — reads/writes each agent's native config file directly. Ther
 ```bash
 modelcfg pi omlx/qwen4               # one-liner (fuzzy provider + model match)
 modelcfg pi omlx qwen4               # space-separated works too
-modelcfg all omlx/qwen4              # switch all six agents at once (fuzzy match)
+modelcfg all omlx/qwen4              # switch installed agents together (fuzzy match)
 modelcfg pi                          # interactive: provider → model
 modelcfg                             # interactive: agent → provider → model
 ```
@@ -76,7 +76,7 @@ modelcfg reset openai                # reset a preset provider to factory defaul
 modelcfg rm myprov
 modelcfg ls                          # current model of every agent
 modelcfg backups                     # list .modelcfg.bak original backups
-modelcfg restore                     # put every config back to its pre-modelcfg state
+modelcfg restore                     # restore original agent files if unchanged
 modelcfg ls --json                   # machine-readable JSON (works with ls/providers/keys/models/backups/test)
 ```
 
@@ -84,18 +84,48 @@ modelcfg ls --json                   # machine-readable JSON (works with ls/prov
 
 - Agent aliases: `cc` / `claude-code` → `claude`, `codex-cli` → `codex`, `open-code` → `opencode`, `claw` → `openclaw`
 - Dispatch order: verbs (`ls` / `keys` / `models` / `ui` / …) win over agent names; a shadowed agent prints a warning at startup
-- Compat verbs: `use <agent> <p>/<m>`, `use-all <p>/<m>`, `undo` (`restore`), `ps` (`providers`)
+- Compat verbs: `use <agent> <p>/<m>`, `use-all <p>/<m>`, `ps` (`providers`)
+
+## Review a switch
+
+Run `modelcfg doctor` to check installed agent versions and configuration paths.
+A verified version passed an isolated configuration test. Your provider still
+needs to support the agent's protocol. Use `modelcfg test` for a live API request.
+
+```sh
+modelcfg doctor --json
+modelcfg diff all omlx/qwen4
+modelcfg all omlx/qwen4 --dry-run --json
+modelcfg all omlx/qwen4 --revision=<hash-from-preview>
+modelcfg history
+modelcfg undo
+modelcfg restore <snapshot-id> --dry-run
+```
+
+Replace angle-bracket placeholders with actual values. A preview reports file
+names, operations and field paths. It hides values and writes no config or
+snapshot. Model discovery can contact your selected endpoint.
+
+- **Verified** versions accept a direct switch.
+- **Unverified** versions in a supported family require a reviewed revision.
+  Repeat the preview if the plan changes. You can also review it in the UI.
+- **Missing** agents are skipped by `all`. Use `--include-missing` only for explicit
+  provisioning. Unknown versions, incompatible layouts and invalid files block the batch.
+- **Isolated** mode redirects all paths into `MODELCFG_HOME` and skips native
+  tool detection for test fixtures. Point it only at a disposable directory.
 
 ## Web UI
 
-`modelcfg ui` (or `npm start`) → `http://127.0.0.1:4517`:
-- **Provider chips** with live health status (`online` model count, `no key`, `offline`/`timeout`), click to edit URL/key, test connection, reset preset, or delete
-- **`all →` batch bar** to switch all six agents in one click
-- **Agent cards** with searchable model comboboxes (filter live or enter custom IDs), inline live `Test` ping with latency, cache-busting model refresh, and a **Restore** dialog for `.modelcfg.bak` backups
+Run `modelcfg ui --open`. Choose an agent or **Switch all**, pick a provider,
+type or select a model, then **Review** and **Apply changes**. **Providers**
+manages endpoints, credentials and protocols. **History** offers snapshot
+restore and undo. **Diagnostics** displays config paths and version status.
+The server accepts loopback hosts only. Forward the port over SSH for remote use.
 
-![modelcfg Web UI](docs/screenshot.png)
+![Agents and switch preview](docs/screenshot.png)
 
-Also hosted (simulated read-only demo — no real API keys or KV storage): https://modelcfg.gavindev.com/app/
+[Mobile dark theme](docs/mobile.png) · [Hosted demo](https://modelcfg.gavindev.com/app/)
+uses simulated providers and never asks for credentials.
 
 ## Managed agents
 
@@ -103,12 +133,34 @@ Also hosted (simulated read-only demo — no real API keys or KV storage): https
 |---|---|
 | pi | `~/.pi/agent/settings.json` (`defaultProvider`/`defaultModel`) + `models.json` + `models-store.json` + `auth.json` |
 | Codex CLI | `~/.codex/config.toml` (`model` + `model_provider` + `[model_providers.*]`) |
-| OpenCode | `~/.config/opencode/opencode.json` (`model` + `provider.*` block) |
+| OpenCode | JSON or JSONC in `~/.config/opencode`, with v1 `provider.*` or v2 `providers.*` |
 | Hermes | `~/.hermes/config.yaml` (`model` block) + `auth.json` credential pool |
 | Claude Code | `~/.claude/settings.json` (`model`; third-party via `ANTHROPIC_BASE_URL` with `/v1` stripped + `ANTHROPIC_MODEL`) |
-| OpenClaw | `~/.clawdbot/clawdbot.json` (`agents.defaults.model.primary` + `models.providers`) |
+| OpenClaw | Path reported by `openclaw config file` (`agents.defaults.model.primary` + `models.providers`) |
 
-Every first write to a config file saves a `<file>.modelcfg.bak` backup of the original pre-modelcfg file so `modelcfg restore` can always roll back cleanly.
+## Snapshot and recovery behavior
+
+Changes are planned in memory under a writer lock. Each file is replaced
+atomically after conflict checks. The journal in `~/.modelcfg/history` records the
+previous bytes, existence, mode, hashes, field paths and detected versions.
+A failed write or verification rolls back matching files. An interrupted write
+is recovered at the next mutation. A file changed independently during recovery
+is protected and requires manual review. Another process can observe intermediate
+files during a batch. Avoid editing the same files concurrently.
+
+`undo` reverses the most recent transaction, including provider edits.
+`restore ID` restores the files touched by that snapshot to their previous state.
+`restore` returns agent files to the first recorded state, including removal of
+files created by modelcfg. Legacy `.modelcfg.bak` files without tracked hashes
+require preview and revision confirmation. Review changes before restoring old
+snapshots, especially after a major agent upgrade.
+
+**Secrets** may be present in agent files, backups, state and history in plain
+text. Keep these private. New private files use mode 0600 on Unix. Windows
+uses the parent directory's access controls. Key cleanup tracks the values
+written by this release and skips independent edits. Older untracked copies and
+historical snapshots may still contain keys. Rotate a revoked key at its provider.
+Restoring a snapshot can restore a previous credential.
 
 ## Providers
 
@@ -131,15 +183,41 @@ DELETE /api/providers/:id
 POST   /api/agents/:agentId/switch   # {provider, model} (use agentId="all" for all agents)
 POST   /api/test                     # {provider, model} or {agent} → live latency + reply
 GET    /api/backups                  # list .modelcfg.bak files
-POST   /api/restore                  # restore all original configs
+GET    /api/doctor                   # refresh version and config checks
+GET    /api/history                  # redacted summaries
+POST   /api/restore                  # {id, dryRun, revision} with optional id
 ```
+
+For switches and restores, send `dryRun: true` first. Include the returned
+`revision` with the same request and `dryRun: false` to commit it. Recompute
+the plan on HTTP 409.
+
+## Tracking upstream releases
+
+After merge, [Agent compatibility](.github/workflows/upstream.yml) checks stable
+releases daily at 09:27 UTC. Each agent runs in a separate Linux job at its
+latest, previous and configured baseline versions, with duplicate versions removed.
+See [the registry](src/compatibility/registry.js) and [recorded passes](src/compatibility/verified.js).
+
+The job runs the installed CLI against a disposable configuration, validates
+Codex and Pi against release-tagged schemas and checks rollback. Local runtime
+validation uses the managed-field contracts plus native OpenClaw validation.
+These checks cover configuration acceptance. They do not run paid inference,
+test every login mechanism or guarantee every provider/model combination.
+
+On main, a separate reporting job proposes exact-version changes via PR and
+opens or updates a compatibility issue on failure. It needs GitHub Actions
+permission to create pull requests. If PR creation fails, the issue points to
+the proposed branch. Adapter changes require review and a new release.
+Already installed copies use their bundled compatibility list until upgraded.
 
 ## Development & Testing
 
 ```bash
-npm test            # run zero-dependency node:test suite (isolated via MODELCFG_HOME)
+npm ci              # build the bundled parsers from pinned development tools
+npm test            # isolated node:test suite
 npm start           # start local Web UI server on http://127.0.0.1:4517
-npm run build:sea   # bundle core.js + bin/cli.js into bundle.mjs for Windows SEA
+npm run build:sea   # bundle the CLI into bundle.cjs for Windows SEA
 ```
 
 ## License

@@ -8,13 +8,13 @@
 `modelcfg` does not sit in the request path as a proxy. It reads and writes each
 coding agent's native configuration file format directly (JSON, TOML, or YAML),
 creates a one-time `.modelcfg.bak` backup of every original file before the
-first modification, and supports full restoration with `modelcfg restore`.
+first modification, and journals changes for recovery.
 
 ## Quick facts
 
 - Package name: `modelcfg` (single binary/command `modelcfg`; formerly `llm-switcher`)
 - Runtime requirement: Node.js >= 18 (or standalone Windows `.exe` via Node SEA)
-- External dependencies: 0 runtime dependencies (`node:*` builtins only)
+- External dependencies: zero separate runtime packages, bundled parsers
 - State directory: `~/.modelcfg/state.json` (auto-migrates from `~/.llm-switcher/` once)
 - Default local Web UI URL: `http://127.0.0.1:4517` (bound to loopback only)
 - License: MIT
@@ -63,7 +63,7 @@ Custom providers can be added via `modelcfg add <id> url=<baseUrl> label=<name> 
 - `modelcfg <agent>` — interactive provider → model picker for one agent
 - `modelcfg <agent> <provider>/<model>` — one-line switch with fuzzy provider and fuzzy model matching (e.g. `modelcfg pi omlx/qwen4`)
 - `modelcfg <agent> <provider> <model>` — space-separated form
-- `modelcfg all <provider>/<model>` — switch all six agents at once (supports fuzzy provider and fuzzy model matching)
+- `modelcfg all <provider>/<model>` — switch installed agents together (supports fuzzy provider and fuzzy model matching)
 - Compat aliases: `use <agent> <p>/<m>`, `use-all <p>/<m>`
 
 ### Inspecting status & models
@@ -71,7 +71,7 @@ Custom providers can be added via `modelcfg add <id> url=<baseUrl> label=<name> 
 - `modelcfg ls` — print every agent's current `provider / model` (supports `--json`)
 - `modelcfg providers` — list configured providers, base URLs, and key status (alias `ps`, supports `--json`)
 - `modelcfg models [provider]` — fetch live model list from `<baseUrl>/models` (supports `--json`)
-- `modelcfg test [provider|agent] [model]` — send a real chat completion / messages ping and print round-trip latency in ms + model reply (supports `--json`)
+- `modelcfg test [provider|agent] [model]` — send a real Responses, Chat Completions or Messages request and print round-trip latency in ms + model reply (supports `--json`)
 
 ### Managing keys & providers
 
@@ -85,7 +85,11 @@ Custom providers can be added via `modelcfg add <id> url=<baseUrl> label=<name> 
 ### Backups, restore, UI, and updates
 
 - `modelcfg backups` — list original `.modelcfg.bak` backup files (supports `--json`)
-- `modelcfg restore` — restore every backed-up config file to its original pre-modelcfg contents (`undo` is an alias; supports `--json`)
+- `modelcfg restore [id]` — restore original agent files or a snapshot, with conflict checks
+- `modelcfg doctor` — check installed versions and config paths
+- `modelcfg all <provider>/<model> --dry-run` — preview a switch before using `--revision=<hash>`
+- `modelcfg history` — list redacted snapshot summaries
+- `modelcfg undo` — reverse the most recent transaction
 - `modelcfg ui [--port 4517] [--host 127.0.0.1] [--open]` — start the local Web UI server (`web` and `serve` are aliases)
 - `modelcfg update` — self-update for npm/git installs, or print the package-manager upgrade command for Homebrew, Scoop, and winget
 - `modelcfg --version` / `-v` — print package name and version (supports `--json`)
@@ -107,18 +111,19 @@ Starting `modelcfg ui` (or `npm start`) serves the Web UI and JSON API on `http:
 
 The Web UI provides:
 - Provider chips with live health states (online model count, `no key`, `offline`/`timeout`, checking)
-- An `all →` batch switcher bar for updating all six agents together
+- Review a single or batch change before applying
 - Per-agent cards with searchable model comboboxes (filter available models or type any custom model ID directly), live `Test` ping button, cache-busting refresh, and inline notes
 - Provider edit modal with key preservation, explicit key clear, preset reset, and connectivity test
-- Backups & Restore modal
+- History, restore, undo and compatibility diagnostics
 
 ## Protocol & adapter behavior notes
 
 - **Claude Code (`claude`)**: Claude Code appends `/v1/messages` to `ANTHROPIC_BASE_URL`, so `modelcfg` automatically strips any trailing `/v1` when writing `ANTHROPIC_BASE_URL` for third-party endpoints (and clears `ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL`, and `ANTHROPIC_AUTH_TOKEN` when switching back to official `anthropic`).
-- **Codex CLI (`codex`)**: Top-level `model` and `model_provider` are updated strictly above the first `[table]` header. Existing `[model_providers.<id>]` and `[model_providers.<id>.*]` sub-tables (such as `http_headers`) are replaced cleanly as a unit so headers are never duplicated. `wire_api` defaults to `"responses"` for `openai`, `lmstudio`, `omlx`, and `openai-codex`, and `"chat"` for other providers (overridable via `wire=`).
-- **Hermes (`hermes`)**: Maps known providers or reuses matching `base_url` entries in `~/.hermes/auth.json` (`credential_pool`), or creates a `custom:<host>` entry; updates `model.default` and `model.provider` in `~/.hermes/config.yaml`.
-- **Backups**: Backup files (`<config>.modelcfg.bak`) are created only on the first write if no `.modelcfg.bak` already exists, ensuring `modelcfg restore` always returns to the true pre-`modelcfg` configuration rather than an intermediate switch.
-- **Test isolation**: Setting `MODELCFG_HOME=/path/to/dir` overrides the home directory used for `~/.modelcfg` and all agent config paths.
+- **Codex CLI** uses Responses and preserves other provider settings through validated scalar edits.
+- **OpenCode** supports separate JSON/JSONC layouts for provider options in v1 and provider settings in v2.
+- **Recovery** uses per-change snapshots. Historical copies may contain credentials.
+- **Compatibility** skips missing agents in batches and requires preview and a matching revision for unverified versions.
+- **Test isolation** uses a disposable MODELCFG_HOME and disables native agent detection.
 
 ## Links
 
