@@ -8,7 +8,7 @@ const licenses=deps.map(name=>{
   return name+'\n'+fs.readFileSync(root+'/'+file,'utf8');
 });
 await build({
-  stdin:{contents:"export * as jsonc from 'jsonc-parser';export * as yaml from 'yaml';export {parse as toml} from 'smol-toml';",resolveDir:process.cwd()},
+  stdin:{contents:"export * as jsonc from 'jsonc-parser/lib/esm/main.js';export * as yaml from 'yaml';export {parse as toml} from 'smol-toml';",resolveDir:process.cwd()},
   platform:'node',target:'node18',format:'esm',bundle:true,outfile:'src/vendor.js',minify:true,
-  banner:{js:'/*\n'+licenses.join('\n').replaceAll('*/','* /')+'\n*/'}
+  banner:{js:"import {createRequire as cr} from 'node:module';const require=cr(import.meta.url);\n"+'/*\n'+licenses.join('\n').replaceAll('*/','* /')+'\n*/'}
 });

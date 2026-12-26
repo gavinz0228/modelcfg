@@ -8,6 +8,6 @@ const input=fs.readFileSync('bin/cli.js','utf8')
   .replace(/^    const root = fileURLToPath.*$/m,'    const root = path.dirname(process.execPath);');
 await build({
   stdin:{contents:input,resolveDir:process.cwd()+'/bin'},outfile:'bundle.cjs',
-  platform:'node',target:'node22',format:'cjs',bundle:true,define:{__STANDALONE__:'true'},
+  platform:'node',target:'node22',format:'cjs',bundle:true,define:{__STANDALONE__:'true','import.meta.url':'process.execPath'},
   external:['../server.js']
 });
