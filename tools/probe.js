@@ -1,0 +1,37 @@
+// Each matrix job has exactly one upstream binary and a fresh disposable HOME.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+const [id,version]=process.argv.slice(2);
+const home=fs.mkdtempSync(path.join(os.tmpdir(),'modelcfg-native-'));
+Object.assign(process.env,{HOME:home,XDG_CONFIG_HOME:path.join(home,'.config'),CI:'true',NO_COLOR:'1',
+  DISABLE_AUTOUPDATER:'1',CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1',OPENCODE_DISABLE_AUTOUPDATE:'true'});
+for(const key of ['MODELCFG_HOME','CODEX_HOME','HERMES_HOME','CLAUDE_CONFIG_DIR','PI_CODING_AGENT_DIR','OPENCLAW_CONFIG_PATH','OPENCODE_CONFIG'])delete process.env[key];
+const commands={
+  codex:['features','list'],pi:['--list-models'],opencode:['debug','config'],
+  claude:['doctor'],hermes:['config','show'],openclaw:['config','validate']
+};
+try {
+  const core=await import('../core.js');
+  const adapter=core.adapters[id];
+  const info=adapter.detect(true);
+  console.log({id,version,info});
+  assert.equal(info.version,version,'Installed version mismatch');
+  const pid=id==='claude'?'anthropic':id==='openclaw'?'ollama':'omlx';
+  const model=id==='claude'?'sonnet':'modelcfg-test';
+  const preview=core.switchAgents(id,pid,model,{dryRun:true});
+  assert.ok(preview.files.length);
+  const applied=core.switchAgents(id,pid,model,{expectedPlan:preview.revision});
+  assert.equal(adapter.read().model,model);
+  const result=spawnSync(id,commands[id],{encoding:'utf8',timeout:60000,cwd:home,stdio:['ignore','pipe','pipe'],maxBuffer:8388608});
+  const output=[result.stdout,result.stderr].join('\n');
+  console.log(output.slice(0,1600));
+  assert.equal(result.status,0,'Native config check failed');
+  assert.doesNotMatch(output,/invalid (config|settings)|failed to (load|parse) config|settings validation (failed|errors?: [1-9])/i);
+  if(['opencode','pi','hermes'].includes(id))assert.ok(output.includes(model),'Native CLI did not report the selected model');
+  core.restore(applied.id);
+  assert.equal(adapter.read()?.model??null,null);
+  console.log('PASS '+id+' '+version);
+} finally {fs.rmSync(home,{recursive:true,force:true});}

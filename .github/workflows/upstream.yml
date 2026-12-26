@@ -1,0 +1,81 @@
+name: Agent compatibility
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 9 * * *'
+  push:
+    branches: [codex/safe-switching-and-ui]
+    paths: [tools/probe.js, tools/upstream.js, .github/workflows/upstream.yml]
+permissions:
+  contents: read
+concurrency:
+  group: agent-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.releases.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: releases
+        run: node tools/upstream.js
+        env:
+          GH_TOKEN: ${{ github.token }}
+  probe:
+    name: native / ${{ matrix.id }} / ${{ matrix.version }}
+    needs: discover
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.discover.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+      - if: matrix.id == 'hermes'
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - name: Install exact version on disposable runner
+        env:
+          PACKAGE: ${{ matrix.package }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          if [ -n "$PACKAGE" ]; then
+            npm install --global "$PACKAGE@$VERSION"
+          else
+            uv tool install --python 3.12 "git+https://github.com/NousResearch/hermes-agent.git@v$VERSION"
+            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          fi
+      - name: Check configuration and restore
+        run: node tools/probe.js "${{ matrix.id }}" "${{ matrix.version }}"
+  report:
+    if: always() && !cancelled() && github.ref == 'refs/heads/main'
+    needs: [discover, probe]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: main
+      - uses: actions/github-script@v8
+        env:
+          MATRIX: ${{ needs.discover.outputs.matrix }}
+        with:
+          script: |
+            const { report } = await import(process.cwd() + '/tools/report.js')
+            await report(github, context, core)
