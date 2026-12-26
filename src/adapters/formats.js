@@ -21,7 +21,7 @@ export function patchToml(text,edits) {
   for(const [keys,value] of edits) {
     let obj=expected;
     for(const k of keys.slice(0,-1)) {
-      if(!Object.hasOwn(obj,k)) obj[k]={};
+      if(!Object.hasOwn(obj,k)) obj[k]=Object.create(null);
       obj=obj[k];
       if(!obj || typeof obj!=='object'||Array.isArray(obj))fail();
     }

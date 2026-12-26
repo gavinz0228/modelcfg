@@ -27,6 +27,10 @@ try {
   assert.ok(preview.files.length);
   const applied=core.switchAgents(id,pid,model,{expectedPlan:preview.revision});
   assert.equal(adapter.read().model,model);
+  if(['codex','pi'].includes(id)){
+    const schema=spawnSync('python',['tools/check-schema.py',id,version],{stdio:'inherit',timeout:90000});
+    assert.equal(schema.status,0,'Release schema check failed');
+  }
   const result=spawnSync(id,commands[id],{encoding:'utf8',timeout:60000,cwd:home,stdio:['ignore','pipe','pipe'],maxBuffer:8388608});
   const output=[result.stdout,result.stderr].join('\n');
   console.log(output.slice(0,1600));
