@@ -50,11 +50,21 @@ jobs:
           PACKAGE: ${{ matrix.package }}
           VERSION: ${{ matrix.version }}
         run: |
-          if [ -n "$PACKAGE" ]; then
+          if [[ "$PACKAGE" == opencode-ai && "$VERSION" == 2.* ]]; then
+            archive=opencode-linux-x64.tar.gz
+            digest=$(curl -fsSL "https://api.github.com/repos/anomalyco/opencode/releases/tags/v$VERSION" | jq -r --arg name "$archive" '.assets[]|select(.name==$name)|.digest')
+            curl -fsSL "https://github.com/anomalyco/opencode/releases/download/v$VERSION/$archive" -o "$RUNNER_TEMP/$archive"
+            echo "${digest#sha256:}  $RUNNER_TEMP/$archive" | sha256sum -c -
+            mkdir -p "$RUNNER_TEMP/opencode-bin"
+            tar xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/opencode-bin"
+            echo "$RUNNER_TEMP/opencode-bin" >> "$GITHUB_PATH"
+          elif [ -n "$PACKAGE" ]; then
             npm install --global "$PACKAGE@$VERSION"
           else
-            uv tool install --python 3.12 "git+https://github.com/NousResearch/hermes-agent.git@v$VERSION"
-            echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+            git clone --depth 1 --branch "v$VERSION" https://github.com/NousResearch/hermes-agent.git "$RUNNER_TEMP/hermes"
+            uv venv --python 3.12 "$RUNNER_TEMP/venv"
+            uv pip install --python "$RUNNER_TEMP/venv/bin/python" -e "$RUNNER_TEMP/hermes"
+            echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
           fi
       - name: Check configuration and restore
         run: node tools/probe.js "${{ matrix.id }}" "${{ matrix.version }}"
