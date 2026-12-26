@@ -79,18 +79,23 @@ const marks={
 const agentLogo=id=>'<span class="logo" data-id="'+escape(id)+'"><svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="currentColor">'+(marks[id]||'')+'</svg></span>';
 const narrow=matchMedia('(max-width:790px)');
 const sheet=$('#sheet');
+// Move the same form across the breakpoint so a pending draft survives rotation.
+let resumeSheet=false;
 function placeSwitcher(){
   const switcher=$('#switcher');
   if(!switcher)return;
-  if(!narrow.matches)sheet.close();
+  if(!narrow.matches){
+    resumeSheet=sheet.open;
+    sheet.close();
+  }
   (narrow.matches?sheet:$('.workspace')).append(switcher);
-  markSelection(target);
+  if(narrow.matches&&resumeSheet&&!modal.open)sheet.showModal();
   for(const row of document.querySelectorAll('[data-agent],[data-act=all]')){
     if(narrow.matches)row.setAttribute('aria-haspopup','dialog');
     else row.removeAttribute('aria-haspopup');
   }
 }
-narrow.addEventListener('change',placeSwitcher);
+narrow.addEventListener('change',()=>{placeSwitcher();markSelection(target)});
 sheet.onclick=e=>{if(e.target===sheet)sheet.close()};
 
 function agentView(){
@@ -131,12 +136,11 @@ async function updateModels(force=false,initial=''){
   picker.parentElement.hidden=true;
   picker.replaceChildren();
   $('#health').textContent='Checking models…';
-  let edited=false;
+  let edited=false,summary='Checking models…';
   const syncPicker=()=>{
     picker.value=input.value;
     if(edited)$('#health').textContent=summary;
   };
-  let summary='Checking models…';
   input.oninput=()=>{edited=true;syncPicker()};
   picker.onchange=()=>{
     input.value=picker.value;
@@ -170,7 +174,7 @@ async function render(refresh=false){
   page=Object.hasOwn(labels,route)?route:'agents';
   if(modal.open)modal.close();
   sheet.close();
-  sheet.replaceChildren();
+  resumeSheet=false;
   $('#notice').hidden=true;
   $('#content').setAttribute('aria-busy','true');
   if(!state||refresh&&!demo()){
@@ -181,6 +185,7 @@ async function render(refresh=false){
   if(page==='history')history=demo()?demoHistory:(await api('history')).history;
   if(page==='diagnostics'&&!demo())state.agents=(await api('doctor')).agents;
   if(seq!==version)return;
+  sheet.replaceChildren();
   cache.clear();
   $('#mode').textContent=demo()?'Public demo':'Local';
   $('#mode').dataset.local=String(!demo());
@@ -259,7 +264,8 @@ async function review(id){
   const agents=state.agents.filter(a=>target==='all'||a.id===target);
   const result=demo()?{files:id?demoHistory.find(h=>h.id===id).files:agents.map(a=>({kind:'edit',file:a.configPath,fields:['model']}))}:
     await api(url,'POST',{...payload,dryRun:true});
-  if(seq!==selection||(!id&&((narrow.matches&&!sheet.open)||$('#model').value.trim()!==payload.model)))return;
+  if(seq!==selection)return;
+  if(!id&&((narrow.matches&&!sheet.open)||$('#model').value.trim()!==payload.model))return;
   if(!result.files.length){
     if(sheet.open)$('#health').textContent='No changes needed';
     else toast('No changes needed');

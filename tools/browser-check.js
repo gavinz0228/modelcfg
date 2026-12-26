@@ -39,6 +39,7 @@ try {
     assert.equal(await sheet.isVisible(),mobile);
     assert.equal(await page.inputValue('#target'),'hermes');
     if(hosted){
+      if(mobile)assert.ok(await page.locator('[data-agent=codex] small').evaluate(el=>el.scrollWidth<=el.clientWidth));
       await page.selectOption('#choices','DeepSeek-V4-Pro');
       assert.equal(await page.inputValue('#model'),'DeepSeek-V4-Pro');
       await page.click('#test');
@@ -65,7 +66,9 @@ try {
         assert.equal(await page.inputValue('#model'),'unsaved');
         assert.equal(await sheet.isVisible(),false);
         await page.setViewportSize({width,height:850});
-        await page.waitForSelector('#sheet #switcher',{state:'attached'});
+        await page.waitForSelector('#sheet[open] #switcher');
+        assert.equal(await page.inputValue('#model'),'unsaved');
+        await page.click('[data-act=dismiss]');
       }else await page.click('[data-act=dismiss]');
       await page.emulateMedia({reducedMotion:'reduce'});
     }
@@ -83,7 +86,7 @@ try {
     await page.click('nav a[href="#history"]');
     await page.click('[data-restore]');
     await page.click('[data-act=confirm]');
-    await page.waitForSelector('dialog',{state:'hidden'});
+    await page.waitForSelector('#modal',{state:'hidden'});
     await fit();
     await page.click('nav a[href="#providers"]');
     await page.click('[data-provider=omlx]');
