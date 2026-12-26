@@ -104,7 +104,7 @@ Starting `modelcfg ui` (or `npm start`) serves the Web UI and JSON API on `http:
 - `PUT /api/providers/:id` — create/update a provider (`{ label, baseUrl, api, key, wireApi }`; omitting `key` preserves any existing key, `""` clears it)
 - `POST /api/providers/:id/reset` — reset a built-in preset to defaults
 - `DELETE /api/providers/:id` — delete a provider
-- `POST /api/agents/:agentId/switch` — switch one agent (or `agentId = "all"` for all six) with `{ provider, model }`
+- `POST /api/agents/:agentId/switch` — switch one agent (or `agentId = "all"` for all agents) with `{ provider, model }`
 - `POST /api/test` — send a live round-trip ping with `{ provider, model }` or `{ agent }`
 - `GET /api/backups` — list existing `.modelcfg.bak` backup paths
 - `POST /api/restore` — restore all original backed-up agent configs
