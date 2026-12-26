@@ -2,11 +2,8 @@ const $=s=>document.querySelector(s);
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon=(name,size=18)=>{
   const paths={
-    pi:'M4 7h16M9 7v7q0 4-3 5M16 7v9q0 3 3 2',
-    codex:'M5 7l5 5-5 5m8 0h6',hermes:'M5 5h15l-4 5H7l-2-5m3 8h8l-5 6-3-6',
-    opencode:'M4 4h16v16H4zM9 9h6v6H9z',
-    claude:'M12 2v20M2 12h20M5 5l14 14M5 19L19 5M8 3l8 18M3 8l18 8M3 16l18-8M8 21l8-18',
-    openclaw:'M4 4q-4 8 5 7l-1-7-2 4zM20 4q4 8-5 7l1-7 2 4zM7 12q5-4 10 0l-2 7H9zM10 20l-2 2m6-2 2 2',
+    sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0',
+    down:'M6 9l6 6 6-6',
     arrow:'M4 12h16m-6-6 6 6-6 6',right:'M9 6l6 6-6 6',check:'M4 12l5 5L20 6',
     theme:'M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z',x:'M6 6l12 12M6 18L18 6',
     plus:'M5 12h14M12 5v14',refresh:'M20 10A8 8 0 1 0 19 16M20 4v6h-6',
@@ -27,7 +24,7 @@ const demo=()=>state?.demo||state?.mode==='hosted';
 const providerName=id=>state.providers[id]?.label?.replace(' (local)','')||id;
 function theme(value){
   document.documentElement.dataset.theme=value;
-  $('#theme').innerHTML=icon('theme');
+  $('#theme').innerHTML=icon(value==='dark'?'sun':'theme');
   $('#theme').setAttribute('aria-pressed',String(value==='dark'));
   try{localStorage.setItem('modelcfg.theme',value)}catch{}
 }
@@ -37,7 +34,7 @@ function toast(msg){
   const box=$('.toast');box.textContent=msg;box.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>box.hidden=true,3400);
 }
 function error(e){
-  const box=modal.open?$('#modal-error'):$('#notice');
+  const box=modal.open?$('#modal-error'):sheet.open?$('#health'):$('#notice');
   box.hidden=false;box.textContent=e.message||String(e);
 }
 async function api(url,method='GET',data){
@@ -70,44 +67,91 @@ async function models(id,force=false){
 const dot=id=>'<span class="status" data-status="'+escape(id)+'"><i class="dot"></i></span>';
 const entries=()=>Object.entries(state.providers);
 const providerChips=()=>'<div class="line section"><h3>Providers</h3><a href="#providers" class="link">Manage '+icon('right',14)+'</a></div><div class="compact">'+entries().map(([id])=>'<button data-provider="'+escape(id)+'">'+dot(id)+escape(providerName(id))+'</button>').join('')+'</div>';
-const agentLogo=id=>'<span class="logo" data-id="'+escape(id)+'">'+icon(id,24)+'</span>';
+// Self-contained marks keep the local dashboard usable offline.
+const marks={
+  pi:'<path d="M2 7h2V5h16v3h-3v9h3v-3h2v5h-2v2h-4v-2h-2V8h-4v10H8v2H4v-3h3V8H4v2H2z"/>',
+  codex:'<path d="M7 4h10a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V9a5 5 0 0 1 5-5Z"/><path d="m7 9 3 3-3 3m6 0h4" stroke="var(--tile)" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  opencode:'<path fill-rule="evenodd" d="M3 2h18v20H3zM8 7v10h8V7z"/><path opacity=".4" d="M8 11h8v6H8z"/>',
+  hermes:'<path d="M1 5h4l4 5h6l4-5h4l-6 8H7zm4 9h5l2 3 2-3h5l-7 8zM8 4l4-2 4 2-4 5z"/>',
+  claude:Array.from({length:13},(_,i)=>'<path transform="rotate('+i*360/13+' 12 12)" d="M10.6 12 11 '+(i%3?1:2.5)+'l2.2-.4L13.4 12Z"/>').join('')+'<circle cx="12" cy="12" r="3"/>',
+  openclaw:'<path d="M9 7C6 3 4 11 5 15l2 4 3 1 2 2 2-2 3-1 2-4c1-4-1-12-4-8L13 5h-2zM5 7 1 5q-2 8 5 8l1-3L6 4zM19 7l4-2q2 8-5 8l-1-3 1-6z"/><path d="m11 7-3-5m5 5 3-5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><g fill="var(--tile)"><circle cx="9" cy="11" r="1.3"/><circle cx="15" cy="11" r="1.3"/></g>'
+};
+const agentLogo=id=>'<span class="logo" data-id="'+escape(id)+'"><svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="currentColor">'+(marks[id]||'')+'</svg></span>';
+const narrow=matchMedia('(max-width:790px)');
+const sheet=$('#sheet');
+function placeSwitcher(){
+  const switcher=$('#switcher');
+  if(!switcher)return;
+  if(!narrow.matches)sheet.close();
+  (narrow.matches?sheet:$('.workspace')).append(switcher);
+  markSelection(target);
+  for(const row of document.querySelectorAll('[data-agent],[data-act=all]')){
+    if(narrow.matches)row.setAttribute('aria-haspopup','dialog');
+    else row.removeAttribute('aria-haspopup');
+  }
+}
+narrow.addEventListener('change',placeSwitcher);
+sheet.onclick=e=>{if(e.target===sheet)sheet.close()};
+
 function agentView(){
   const rows=state.agents.map(a=>{
     const m=a.current?.model||'Not configured';
     const prov=a.current?.provider?providerName(a.current.provider):a.reason||a.status||'';
-    return '<button class="item agent" data-agent="'+a.id+'" aria-pressed="'+(a.id===target)+'"><span class="identity">'+agentLogo(a.id)+'<strong>'+escape(a.label)+'</strong></span><span class="model cut"><b class="cut" title="'+escape(m)+'">'+escape(m)+'</b><small>'+escape(prov)+'</small></span><span class="end">'+icon(a.id===target?'check':'right')+'</span></button>';
+    return '<button class="item agent" data-agent="'+a.id+'" aria-pressed="'+(a.id===target)+'"><span class="identity">'+agentLogo(a.id)+'<strong>'+escape(a.label)+'</strong></span><span class="model cut"><b class="cut" title="'+escape(m)+'">'+escape(m)+'</b><small>'+escape(prov)+'</small></span><span class="end">'+icon('right')+'</span></button>';
   }).join('');
-  return '<div class="workspace"><section class="card" aria-label="Agent models">'+rows+'</section><section id="switcher" class="card"><div class="switch-head">'+waveform+'<h2>Switch model</h2></div><form id="switch" class="fields">'+
+  return '<div class="workspace"><section class="card" aria-label="Agent models">'+rows+'</section><section id="switcher" class="card"><div class="switch-head">'+waveform+'<h2 id="switch-title">Switch model</h2>'+action('dismiss','Close switcher','x','icon')+'</div><form id="switch" class="fields">'+
     '<label>Apply to<select id="target">'+state.agents.map(a=>opt(a.id,a.label,target)).join('')+opt('all','All installed agents',target)+'</select></label>'+
     '<div class="line"><label>Provider<select id="provider" required></select></label>'+action('reload-models','Refresh models','refresh','icon')+'</div>'+
-    '<label>Model<input id="model" required list="models" placeholder="Search or type a model ID" autocomplete="off" spellcheck="false"></label><datalist id="models"></datalist>'+
+    '<div class="model-field"><label for="model">Model</label><div class="model-input"><input id="model" required list="models" placeholder="Search or type a model ID" autocomplete="off" autocapitalize="off" spellcheck="false"><datalist id="models"></datalist>'+
+    '<span class="picker" hidden>'+icon('down',16)+'<select id="choices" aria-label="Choose a detected model"></select></span></div></div>'+
     '<p id="health" role="status"></p><div class="pair"><button type="button" id="test" data-act="test">Test</button><button class="primary" id="review">Review '+icon('arrow')+'</button></div>'+
     '<div class="hint">'+icon('shield',15)+(demo()?'Simulated changes only':'Snapshot before every change')+'</div></form></section></div>'+providerChips();
 }
-function choose(id,scroll=false){
-  target=id;
+function markSelection(id){
   for(const row of document.querySelectorAll('[data-agent]')){
-    row.setAttribute('aria-pressed',String(row.dataset.agent===id));
-    row.querySelector('.end').innerHTML=icon(row.dataset.agent===id?'check':'right');
+    if(narrow.matches)row.removeAttribute('aria-pressed');
+    else row.setAttribute('aria-pressed',String(row.dataset.agent===id));
+    row.querySelector('.end').innerHTML=icon(!narrow.matches&&row.dataset.agent===id?'check':'right');
   }
+}
+function choose(id,open=false){
+  target=id;
+  markSelection(id);
   $('#target').value=id;
   const cur=state.agents.find(a=>a.id===id)?.current;
   const pid=entries().find(([k])=>k===cur?.provider)?.[0]||$('#provider').value;
   $('#provider').innerHTML=entries().map(([k])=>opt(k,providerName(k),pid)).join('');
   updateModels(false,cur?.provider===$('#provider').value?cur.model:'');
-  if(scroll && matchMedia('(max-width:790px)').matches)$('#switcher').scrollIntoView({block:'start'});
+  if(open && narrow.matches && !sheet.open)sheet.showModal();
 }
 async function updateModels(force=false,initial=''){
   const seq=++selection,pid=$('#provider').value,input=$('#model');
   input.value=initial||'';$('#models').replaceChildren();
+  const picker=$('#choices');
+  picker.parentElement.hidden=true;
+  picker.replaceChildren();
   $('#health').textContent='Checking models…';
   let edited=false;
-  input.oninput=()=>{edited=true};
+  const syncPicker=()=>{
+    picker.value=input.value;
+    if(edited)$('#health').textContent=summary;
+  };
+  let summary='Checking models…';
+  input.oninput=()=>{edited=true;syncPicker()};
+  picker.onchange=()=>{
+    input.value=picker.value;
+    edited=true;
+    syncPicker();
+  };
   const data=await models(pid,force);
   if(seq!==selection||!input.isConnected||pid!==$('#provider').value)return;
   $('#models').innerHTML=data.models.map(m=>opt(m,m)).join('');
   if(!edited&&!input.value)input.value=data.models[0]||'';
-  $('#health').textContent=data.error?data.error+' · Type a model ID':liveStatus(data);
+  picker.innerHTML=$('#models').innerHTML;
+  picker.parentElement.hidden=!data.models.length;
+  summary=data.error?data.error+' · Type a model ID':liveStatus(data);
+  $('#health').textContent=summary;
+  syncPicker();
 }
 function providersView(){
   return '<section class="grid">'+entries().map(([id,p])=>'<button class="card provider" data-provider="'+escape(id)+'"><span class="line"><strong class="cut">'+escape(providerName(id))+'</strong>'+icon('edit',16)+'</span><span class="mono cut">'+escape(p.baseUrl||'No URL')+'</span><span class="line">'+dot(id)+'<small>'+escape(p.hasKey?'Key saved':p.api)+'</small></span></button>').join('')+'</section>';
@@ -125,6 +169,8 @@ async function render(refresh=false){
   const route=location.hash.slice(1);
   page=Object.hasOwn(labels,route)?route:'agents';
   if(modal.open)modal.close();
+  sheet.close();
+  sheet.replaceChildren();
   $('#notice').hidden=true;
   $('#content').setAttribute('aria-busy','true');
   if(!state||refresh&&!demo()){
@@ -152,6 +198,7 @@ async function render(refresh=false){
   $('#content').innerHTML=({agents:agentView,providers:providersView,history:historyView,diagnostics})[page]();
   $('#content').setAttribute('aria-busy','false');
   if(page==='agents'){
+    placeSwitcher();
     choose(target);
     $('#provider').onchange=()=>updateModels();
     $('#target').onchange=e=>choose(e.target.value);
@@ -206,12 +253,18 @@ function selectionData(){
   return {provider,model};
 }
 async function review(id){
+  const seq=selection;
   const payload=id?{id}:selectionData();
   const url=id?'restore':'agents/'+target+'/switch';
   const agents=state.agents.filter(a=>target==='all'||a.id===target);
   const result=demo()?{files:id?demoHistory.find(h=>h.id===id).files:agents.map(a=>({kind:'edit',file:a.configPath,fields:['model']}))}:
     await api(url,'POST',{...payload,dryRun:true});
-  if(!result.files.length){toast('No changes needed');return}
+  if(seq!==selection||(!id&&((narrow.matches&&!sheet.open)||$('#model').value.trim()!==payload.model)))return;
+  if(!result.files.length){
+    if(sheet.open)$('#health').textContent='No changes needed';
+    else toast('No changes needed');
+    return;
+  }
   preview={id,url,payload,result};
   const skipped=result.skipped?.length?'<p>Skipped · '+escape(result.skipped.join(', '))+'</p>':'';
   const warnings=result.results?.filter(a=>a.status==='unverified').map(a=>a.label);
@@ -233,6 +286,7 @@ async function apply(){
 }
 async function perform(key,el){
   if(key==='close')return modal.close();
+  if(key==='dismiss')return sheet.close();
   if(key==='add')return editProvider('');
   if(key==='all')return choose('all',true);
   if(key==='refresh')return render(true);
@@ -243,8 +297,8 @@ async function perform(key,el){
     note.textContent='Testing…';
     try{
       const result=demo()?{ms:42}:await api('test','POST',data);
-      if(seq===selection)note.textContent=(demo()?'Simulated':'Connected')+' · '+result.ms+' ms';
-    }catch(e){if(seq===selection)note.textContent=e.message;}
+      if(seq===selection&&$('#model')?.value.trim()===data.model)note.textContent=(demo()?'Simulated':'Connected')+' · '+result.ms+' ms';
+    }catch(e){if(seq===selection&&$('#model')?.value.trim()===data.model)note.textContent=e.message;}
     return;
   }
   if(key==='original')return review('original');
@@ -256,13 +310,15 @@ async function perform(key,el){
   if(el.dataset.restore)return review(el.dataset.restore);
 }
 async function run(key,el){
-  if(busy&&key!=='close')return;
+  if(key==='close'||key==='dismiss')return perform(key,el);
+  if(busy)return;
   busy=true;
   $('#notice').hidden=true;
   if($('#modal-error'))$('#modal-error').hidden=true;
-  if(el)el.disabled=true;
+  const disable=el&&!el.dataset.agent&&key!=='all'&&!el.dataset.provider&&!el.dataset.restore&&key!=='add';
+  if(disable)el.disabled=true;
   try{await perform(key,el)}catch(e){error(e)}
-  finally{busy=false;if(el)el.disabled=false}
+  finally{busy=false;if(disable)el.disabled=false}
 }
 document.addEventListener('click',e=>{
   const el=e.target.closest('button[data-act],button[data-provider],button[data-agent],button[data-restore]');

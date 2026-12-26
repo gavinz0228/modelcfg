@@ -32,11 +32,53 @@ try {
     await page.screenshot({path:'agents-'+width+'.png',fullPage:true,animations:'disabled'});
     await page.click('#theme');
     await page.screenshot({path:'dark-'+width+'.png',fullPage:true,animations:'disabled'});
+    const mobile=width<790;
+    const sheet=page.locator('#sheet');
+    assert.equal(await page.locator('#switcher').isVisible(),!mobile);
+    await page.click('[data-agent=hermes]');
+    assert.equal(await sheet.isVisible(),mobile);
+    assert.equal(await page.inputValue('#target'),'hermes');
+    if(hosted){
+      await page.selectOption('#choices','DeepSeek-V4-Pro');
+      assert.equal(await page.inputValue('#model'),'DeepSeek-V4-Pro');
+      await page.click('#test');
+      await page.locator('#health').filter({hasText:'Simulated'}).waitFor();
+      await page.fill('#model','manual/model');
+      assert.doesNotMatch(await page.innerText('#health'),/Simulated/);
+      await page.click('#review');
+      assert.match(await page.innerText('#panel'),/Hermes.*manual\/model/);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#modal',{state:'hidden'});
+      assert.equal(await page.inputValue('#model'),'manual/model');
+    }
+    if(mobile){
+      await fit();
+      await page.keyboard.press('Escape');
+      await sheet.waitFor({state:'hidden'});
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.agent),'hermes');
+      await page.click('[data-agent=hermes]');
+      await page.screenshot({path:'switch-'+width+'.png',animations:'disabled'});
+      if(hosted){
+        await page.fill('#model','unsaved');
+        await page.setViewportSize({width:920,height:600});
+        await page.waitForSelector('.workspace #switcher');
+        assert.equal(await page.inputValue('#model'),'unsaved');
+        assert.equal(await sheet.isVisible(),false);
+        await page.setViewportSize({width,height:850});
+        await page.waitForSelector('#sheet #switcher',{state:'attached'});
+      }else await page.click('[data-act=dismiss]');
+      await page.emulateMedia({reducedMotion:'reduce'});
+    }
     await page.click('[data-act=all]');
+    assert.equal(await page.inputValue('#target'),'all');
+    if(mobile)assert.equal(await sheet.evaluate(el=>getComputedStyle(el).animationName),'none');
     await page.selectOption('#provider','omlx');
     await page.fill('#model','review-model');
     await page.click('#review');
+    await page.waitForSelector('#modal[open]');
+    await fit();
     await page.click('[data-act=confirm]');
+    await sheet.waitFor({state:'hidden'});
     await page.locator('.agent .model b').filter({hasText:'review-model'}).first().waitFor();
     await page.click('nav a[href="#history"]');
     await page.click('[data-restore]');
