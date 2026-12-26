@@ -8,10 +8,12 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node --test test/*.test.js",
+    "test": "node --test",
     "build:sea": "node tools/bundle-sea.js",
     "deploy": "wrangler deploy",
-    "preview": "wrangler dev"
+    "preview": "wrangler dev",
+    "prepare": "node tools/build-parsers.js",
+    "prepack": "node tools/build-parsers.js"
   },
   "license": "MIT",
   "repository": {
@@ -42,9 +44,15 @@
     "server.js",
     "site/app",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "src",
+    "src/vendor.js"
   ],
   "devDependencies": {
-    "wrangler": "^4.177.0"
+    "wrangler": "^4.177.0",
+    "esbuild": "0.28.2",
+    "yaml": "2.9.0",
+    "jsonc-parser": "3.3.1",
+    "smol-toml": "1.9.1"
   }
 }

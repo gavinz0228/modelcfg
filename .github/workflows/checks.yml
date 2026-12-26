@@ -1,0 +1,66 @@
+name: Configuration checks
+on:
+  pull_request:
+  push:
+    branches: [main, codex/safe-switching-and-ui]
+  workflow_call:
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  safety:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [22, 24]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:sea
+      - run: node bundle.cjs --version
+      - name: Smoke test injected Windows executable
+        if: matrix.node == 22 && runner.os == 'Windows'
+        run: |
+          '{"main":"bundle.cjs","output":"sea.prep.js","disableExperimentalSEAWarning":true}' | Out-File -Encoding utf8 sea-config.json
+          node --experimental-sea-config sea-config.json
+          Copy-Item (node -p "process.execPath") modelcfg.exe
+          npx --yes postject@1.0.0-alpha.6 modelcfg.exe NODE_SEA_BLOB sea.prep.js --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+          $env:MODELCFG_HOME = Join-Path $env:RUNNER_TEMP 'windows-fixture'
+          $v = .\modelcfg.exe --version
+          if ($v -notmatch '^modelcfg@') { throw 'Invalid binary' }
+          .\modelcfg.exe all deepseek/example --dry-run
+      - run: npm pack
+      - name: Check the published tarball on Node 18
+        if: matrix.node == 22 && runner.os == 'Linux'
+        run: |
+          mkdir -p "$RUNNER_TEMP/package-check"
+          tar xzf modelcfg-*.tgz -C "$RUNNER_TEMP/package-check"
+          cd "$RUNNER_TEMP/package-check/package"
+          MODELCFG_HOME="$RUNNER_TEMP/fixture" npx --yes --package=node@18 node bin/cli.js all deepseek/example --dry-run
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm install --ignore-scripts --no-save playwright-core@1.55.0
+      - run: node tools/browser-check.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: interface-previews
+          path: '*.png'
+          retention-days: 7

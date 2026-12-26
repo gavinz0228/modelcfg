@@ -311,10 +311,10 @@
     <div class="grid g3">
       <div class="card"><h3>One-liner switching</h3><p><code>modelcfg pi omlx/qwen4</code> — model names fuzzy-match; space-separated works too.</p></div>
       <div class="card"><h3>Interactive picker</h3><p>Arrow keys + type-to-filter; current provider pre-selected and marked. Pipes fall back to numbered lists.</p></div>
-      <div class="card"><h3>Key registry</h3><p><code>modelcfg keys</code> shows masked keys per provider; set / clear without touching config files.</p></div>
+      <div class="card"><h3>Key registry</h3><p><code>modelcfg keys</code> shows masked keys per provider; clear tracked copies when retiring a key.</p></div>
       <div class="card"><h3>Live connectivity test</h3><p><code>modelcfg test pi</code> sends a real ping and reports latency + the model's reply.</p></div>
-      <div class="card"><h3>Backup &amp; restore</h3><p><code>modelcfg restore</code> rolls every config back to its original pre-modelcfg <code>.modelcfg.bak</code> snapshot.</p></div>
-      <div class="card"><h3>Web UI</h3><p><code>modelcfg ui</code> opens agent cards, batch switching, searchable model pickers, and health dots at localhost:4517.</p></div>
+      <div class="card"><h3>Backup &amp; restore</h3><p><code>modelcfg restore</code> checks for conflicts before restoring a snapshot. Use <code>modelcfg undo</code> for the latest change.</p></div>
+      <div class="card"><h3>Web UI</h3><p><code>modelcfg ui</code> shows agent models, change previews, history and diagnostics at localhost:4517.</p></div>
     </div>
   </div>
 </section>
@@ -326,7 +326,7 @@
     <div class="grid g3">
       <div class="card"><h3>1 · Pick provider</h3><p>Local endpoints (Ollama, LM Studio, omlx) are discovered and their models listed from /v1/models. Cloud providers use your key from <code>~/.modelcfg/state.json</code>.</p></div>
       <div class="card"><h3>2 · Pick model</h3><p>Fuzzy match from the CLI (<code>modelcfg pi omlx/qwen4</code>) or arrow-key picker in a TTY. The list is fetched live, cached 5 minutes.</p></div>
-      <div class="card"><h3>3 · Write &amp; verify</h3><p>modelcfg writes the agent-specific config (TOML / YAML / JSON), keeps a <code>.modelcfg.bak</code> backup, then proves it works with <code>modelcfg test</code>.</p></div>
+      <div class="card"><h3>3 · Write &amp; verify</h3><p>modelcfg writes the agent-specific config (TOML / YAML / JSON), keeps a <code>.modelcfg.bak</code> backup, then lets you check the endpoint with <code>modelcfg test</code>.</p></div>
     </div>
   </div>
 </section>
@@ -339,7 +339,7 @@
       <div class="bar"><i></i><i></i><i></i></div>
 <pre><span class="p">$</span> modelcfg pi omlx/qwen4              <span class="c"># switch one agent, fuzzy match</span>
 <span class="ok">✓</span> pi → omlx / Qwen4-35B-A3B-oQ4e-mtp
-<span class="p">$</span> modelcfg all deepseek/deepseek-chat <span class="c"># every agent at once</span>
+<span class="p">$</span> modelcfg all deepseek/deepseek-chat <span class="c"># all installed agents</span>
 <span class="p">$</span> modelcfg test pi                    <span class="c"># real round-trip check</span>
 <span class="ok">✓</span> omlx/Qwen4-… 329ms → <span class="ok">"pong"</span>
 <span class="p">$</span> modelcfg                            <span class="c"># no args: arrow-key picker</span>
@@ -352,7 +352,7 @@
 <section id="ui">
   <div class="wrap">
     <h2>Web UI</h2>
-    <p class="sub">Agent cards, provider chips with health dots, model dropdowns, one click to switch.</p>
+    <p class="sub">Choose a model, review the files that will change and apply the switch.</p>
     <img class="shot" src="/screenshot.png" alt="modelcfg web UI: provider chips and agent cards">
   </div>
 </section>
@@ -394,7 +394,7 @@
     <p class="sub">Quick answers — the same facts search and AI engines quote.</p>
     <div class="grid g2" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
       <details class="card" open><summary>What is modelcfg?</summary><p>A zero-dependency CLI + web UI that switches the LLM provider and model for coding agents — writing each agent's native config format, local or cloud.</p></details>
-      <details class="card"><summary>How do I switch an agent's model?</summary><p><code>modelcfg pi omlx/qwen4</code> (fuzzy match), or bare <code>modelcfg</code> for the arrow-key picker; <code>modelcfg all p/m</code> switches every agent at once.</p></details>
+      <details class="card"><summary>How do I switch an agent's model?</summary><p><code>modelcfg pi omlx/qwen4</code> (fuzzy match), or bare <code>modelcfg</code> for the arrow-key picker; <code>modelcfg all p/m</code> switches all installed agents.</p></details>
       <details class="card"><summary>Which agents are supported?</summary><p>pi, Codex CLI, OpenCode, Hermes, Claude Code, OpenClaw — plus aliases <span class="kbd">cc</span> <span class="kbd">claw</span> <span class="kbd">codex-cli</span>.</p></details>
       <details class="card"><summary>Which providers?</summary><p>Ollama, LM Studio, omlx, Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA NIM, OpenAI Codex — and any custom OpenAI-compatible / Anthropic endpoint.</p></details>
       <details class="card"><summary>How do I install?</summary><p><code>npm i -g modelcfg</code> — or brew / scoop / winget / AUR (see Install above).</p></details>

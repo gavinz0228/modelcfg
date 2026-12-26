@@ -9,17 +9,23 @@ permissions:
   contents: write
 
 jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+    permissions:
+      contents: read
   win:
+    needs: checks
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
+      - run: npm ci
       - name: bundle
         run: node tools/bundle-sea.js
       - name: sea config
-        run: echo '{"main":"bundle.mjs","output":"sea.prep.js","disableExperimentalSEAWarning":true}' | Out-File -Encoding utf8 sea-config.json
+        run: echo '{"main":"bundle.cjs","output":"sea.prep.js","disableExperimentalSEAWarning":true}' | Out-File -Encoding utf8 sea-config.json
       - run: node --experimental-sea-config sea-config.json
       - name: copy node exe
         run: Copy-Item (node -p "process.execPath") modelcfg.exe
@@ -27,6 +33,7 @@ jobs:
         run: |
           npm i -g postject
           postject modelcfg.exe NODE_SEA_BLOB sea.prep.js --sentinel-fuse NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2
+      - run: .\modelcfg.exe --version
       - name: release asset
         env:
           GH_TOKEN: ${{ github.token }}
@@ -38,7 +45,7 @@ jobs:
           $z = "modelcfg-$ver"
           New-Item -ItemType Directory -Force $z | Out-Null
           New-Item -ItemType Directory -Force "$z\site" | Out-Null
-          Copy-Item bin, core.js, server.js, package.json, README.md, LICENSE $z -Recurse
+          Copy-Item bin, src, core.js, server.js, package.json, README.md, LICENSE $z -Recurse
           Copy-Item site\app "$z\site\app" -Recurse
           "@echo off`nnode `"%~dp0bin\cli.js`" %*" | Out-File -Encoding ascii "$z\modelcfg.bat"
           "#!/bin/sh`nexec node `"`$(dirname `"`$0`")/bin/cli.js`" `"`$@`"" | Out-File -Encoding ascii "$z/modelcfg"

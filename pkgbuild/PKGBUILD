@@ -13,7 +13,7 @@ sha256sums=('e2c030b9936db93687c596f7fd19cd4d47caa737a128c83bd4b653b508861a14')
 package() {
   cd "$srcdir"
   install -d "$pkgdir/usr/lib/$pkgname/site"
-  cp -r bin core.js server.js package.json "$pkgdir/usr/lib/$pkgname/"
+  cp -r bin src core.js server.js package.json "$pkgdir/usr/lib/$pkgname/"
   cp -r site/app "$pkgdir/usr/lib/$pkgname/site/"
   install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -d "$pkgdir/usr/bin"

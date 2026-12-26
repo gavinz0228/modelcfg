@@ -1,0 +1,97 @@
+name: Agent compatibility
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '27 9 * * *'
+  push:
+    branches: [codex/safe-switching-and-ui]
+    paths: [tools/probe.js, tools/upstream.js, .github/workflows/upstream.yml]
+permissions:
+  contents: read
+concurrency:
+  group: agent-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.releases.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: releases
+        run: node tools/upstream.js
+        env:
+          GH_TOKEN: ${{ github.token }}
+  probe:
+    name: native / ${{ matrix.id }} / ${{ matrix.version }}
+    needs: discover
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix: ${{ fromJSON(needs.discover.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm ci
+      - if: matrix.id == 'pi' || matrix.id == 'codex'
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - if: matrix.id == 'pi' || matrix.id == 'codex'
+        run: python -m pip install 'jsonschema==4.25.1'
+      - if: matrix.id == 'hermes'
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - name: Install exact version on disposable runner
+        env:
+          digest: ${{ matrix.digest }}
+          PACKAGE: ${{ matrix.package }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          if [[ "$PACKAGE" == opencode-ai && "$VERSION" == 2.* ]]; then
+            archive=opencode-linux-x64.tar.gz
+            curl -fsSL "https://github.com/anomalyco/opencode/releases/download/v$VERSION/$archive" -o "$RUNNER_TEMP/$archive"
+            echo "${digest#sha256:}  $RUNNER_TEMP/$archive" | sha256sum -c -
+            mkdir -p "$RUNNER_TEMP/opencode-bin"
+            tar xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/opencode-bin"
+            echo "$RUNNER_TEMP/opencode-bin" >> "$GITHUB_PATH"
+          elif [ -n "$PACKAGE" ]; then
+            npm install --global "$PACKAGE@$VERSION"
+          else
+            git clone --depth 1 --branch "v$VERSION" https://github.com/NousResearch/hermes-agent.git "$RUNNER_TEMP/hermes"
+            uv venv --python 3.14 "$RUNNER_TEMP/venv"
+            uv pip install --python "$RUNNER_TEMP/venv/bin/python" -e "$RUNNER_TEMP/hermes"
+            echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          fi
+      - name: Check configuration and restore
+        run: node tools/probe.js "${{ matrix.id }}" "${{ matrix.version }}"
+  report:
+    if: always() && !cancelled() && github.ref == 'refs/heads/main'
+    needs: [discover, probe]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: main
+      - uses: actions/github-script@v8
+        env:
+          MATRIX: ${{ needs.discover.outputs.matrix }}
+        with:
+          script: |
+            const { report } = await import(process.cwd() + '/tools/report.js')
+            await report(github, context, core)

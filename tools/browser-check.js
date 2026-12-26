@@ -1,0 +1,106 @@
+import { chromium } from 'playwright-core';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
+import worker from '../worker.js';
+
+const home=fs.mkdtempSync(path.join(os.tmpdir(),'modelcfg-ui-'));
+process.env.MODELCFG_HOME=home;
+const { startServer }=await import('../server.js');
+const {port,server}=await startServer({port:0,host:'127.0.0.1',quiet:true});
+const browser=await chromium.launch({channel:'chrome'});
+try {
+  for(const width of [1440,390,320]) {
+    const page=await browser.newPage({viewport:{width,height:width>800?960:850}});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.setDefaultTimeout(5500);
+    const hosted=width!==320;
+    if(hosted)await page.route('**/api/**',async route=>{
+      const r=route.request();
+      assert.equal(r.method(),'GET');
+      const response=await worker.fetch(new Request(r.url()),{});
+      await route.fulfill({status:response.status,contentType:'application/json',body:await response.text()});
+    });
+    const fit=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Overflow at '+width);
+    await page.goto('http://127.0.0.1:'+port+'/');
+    await page.waitForSelector('.agent');
+    await page.waitForFunction(()=>document.querySelector('#health')?.textContent && !document.querySelector('#health').textContent.includes('Checking'));
+    assert.equal(await page.locator('.agent').count(),6);
+    await fit();
+    await page.screenshot({path:'agents-'+width+'.png',fullPage:true,animations:'disabled'});
+    await page.click('#theme');
+    await page.screenshot({path:'dark-'+width+'.png',fullPage:true,animations:'disabled'});
+    const mobile=width<790;
+    const sheet=page.locator('#sheet');
+    assert.equal(await page.locator('#switcher').isVisible(),!mobile);
+    await page.click('[data-agent=hermes]');
+    assert.equal(await sheet.isVisible(),mobile);
+    assert.equal(await page.inputValue('#target'),'hermes');
+    if(hosted){
+      if(mobile)assert.ok(await page.locator('[data-agent=codex] small').evaluate(el=>el.scrollWidth<=el.clientWidth));
+      await page.selectOption('#choices','DeepSeek-V4-Pro');
+      assert.equal(await page.inputValue('#model'),'DeepSeek-V4-Pro');
+      await page.click('#test');
+      await page.locator('#health').filter({hasText:'Simulated'}).waitFor();
+      await page.fill('#model','manual/model');
+      assert.doesNotMatch(await page.innerText('#health'),/Simulated/);
+      await page.click('#review');
+      assert.match(await page.innerText('#panel'),/Hermes.*manual\/model/);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#modal',{state:'hidden'});
+      assert.equal(await page.inputValue('#model'),'manual/model');
+    }
+    if(mobile){
+      await fit();
+      await page.keyboard.press('Escape');
+      await sheet.waitFor({state:'hidden'});
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.agent),'hermes');
+      await page.click('[data-agent=hermes]');
+      await page.screenshot({path:'switch-'+width+'.png',animations:'disabled'});
+      if(hosted){
+        await page.fill('#model','unsaved');
+        await page.setViewportSize({width:920,height:600});
+        await page.waitForSelector('.workspace #switcher');
+        assert.equal(await page.inputValue('#model'),'unsaved');
+        assert.equal(await sheet.isVisible(),false);
+        await page.setViewportSize({width,height:850});
+        await page.waitForSelector('#sheet[open] #switcher');
+        assert.equal(await page.inputValue('#model'),'unsaved');
+        await page.click('[data-act=dismiss]');
+      }else await page.click('[data-act=dismiss]');
+      await page.emulateMedia({reducedMotion:'reduce'});
+    }
+    await page.click('[data-act=all]');
+    assert.equal(await page.inputValue('#target'),'all');
+    if(mobile)assert.equal(await sheet.evaluate(el=>getComputedStyle(el).animationName),'none');
+    await page.selectOption('#provider','omlx');
+    await page.fill('#model','review-model');
+    await page.click('#review');
+    await page.waitForSelector('#modal[open]');
+    await fit();
+    await page.click('[data-act=confirm]');
+    await sheet.waitFor({state:'hidden'});
+    await page.locator('.agent .model b').filter({hasText:'review-model'}).first().waitFor();
+    await page.click('nav a[href="#history"]');
+    await page.click('[data-restore]');
+    await page.click('[data-act=confirm]');
+    await page.waitForSelector('#modal',{state:'hidden'});
+    await fit();
+    await page.click('nav a[href="#providers"]');
+    await page.click('[data-provider=omlx]');
+    assert.equal(await page.locator('input[name=key]').count(),hosted?0:1);
+    await page.click('[data-act=close]');
+    await fit();
+    await page.click('nav a[href="#diagnostics"]');
+    await page.waitForSelector('.detail');
+    await fit();
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
+} finally {
+  await browser.close();
+  server.close();
+  fs.rmSync(home,{recursive:true,force:true});
+}
