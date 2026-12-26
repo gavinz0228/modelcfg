@@ -1,0 +1,106 @@
+name: Propose adapter repair
+on:
+  workflow_run:
+    workflows: [Agent compatibility]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: adapter-repair
+  cancel-in-progress: false
+jobs:
+  propose:
+    if: >-
+      vars.MODELCFG_AI_REPAIR == 'true' &&
+      github.event.workflow_run.path == '.github/workflows/upstream.yml' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      candidate: ${{ steps.ai.outputs.candidate }}
+      id: ${{ steps.ai.outputs.id }}
+      version: ${{ steps.ai.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/github-script@v8
+        id: ai
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        with:
+          script: |
+            const { propose } = await import(process.cwd() + '/tools/repair.js')
+            await propose(github, context, core)
+  validate:
+    needs: propose
+    if: needs.propose.outputs.candidate != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AGENT: ${{ needs.propose.outputs.id }}
+      VERSION: ${{ needs.propose.outputs.version }}
+      CANDIDATE: ${{ needs.propose.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: |
+          npm ci
+          node --input-type=module <<'JS'
+          import { candidate } from './tools/repair.js';
+          import fs from 'node:fs';
+          for(const [path,text] of Object.entries(candidate()))fs.writeFileSync(path,text);
+          JS
+      - if: env.AGENT == 'pi' || env.AGENT == 'codex'
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - if: env.AGENT == 'pi' || env.AGENT == 'codex'
+        run: python -m pip install 'jsonschema==4.25.1'
+      - if: env.AGENT == 'hermes'
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - name: Resolve exact upstream package
+        run: |
+          node tools/upstream.js
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const matrix=JSON.parse(fs.readFileSync(process.env.GITHUB_OUTPUT,'utf8').split('matrix=')[1]);
+          const found=matrix.include.find(x=>x.id===process.env.AGENT && x.version===process.env.VERSION);
+          if(!found || (found.digest && !/^sha256:[a-f0-9]{64}$/.test(found.digest)))throw Error('Invalid or stale target');
+          fs.appendFileSync(process.env.GITHUB_ENV,'PACKAGE='+found.package+'\ndigest='+found.digest+'\n');
+          JS
+      - run: bash tools/install-upstream.sh
+      - run: node tools/probe.js "$AGENT" "$VERSION"
+      - run: npm test
+  submit:
+    needs: [propose, validate]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      AGENT: ${{ needs.propose.outputs.id }}
+      VERSION: ${{ needs.propose.outputs.version }}
+      CANDIDATE: ${{ needs.propose.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const { submit } = await import(process.cwd() + '/tools/repair.js')
+            await submit(github, context)
