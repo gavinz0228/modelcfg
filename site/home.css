@@ -1,0 +1,94 @@
+* {box-sizing:border-box}
+:root {
+  --ink:#122e26;
+  --green:#14644c;
+  --line:#d5e2d9;
+  --muted:#51665e;
+  font:16px/1.55 system-ui,sans-serif;
+  color:var(--ink);
+  background:#f9faf6;
+}
+body,h1,h2,h3,ol {margin:0}
+header,footer,.split {width:min(1080px,90%);margin:auto}
+header,nav,footer,.brand,.actions {display:flex;align-items:center;gap:clamp(16px,3vw,38px)}
+header,footer {height:84px;font-size:14px;font-weight:550}
+header {justify-content:space-between;border-bottom:1px solid var(--line)}
+.brand {gap:10px;font-size:22px;letter-spacing:-1px;font-weight:720}
+a {color:inherit;text-decoration:none}
+a:hover,summary:hover {color:var(--green);text-decoration:underline;text-underline-offset:4px}
+.hero {
+  text-align:center;
+  padding:clamp(48px,6vw,88px) 5% 48px;
+  background:radial-gradient(ellipse 65% 42% at 50% 50%,#cbeedd,transparent),
+             linear-gradient(#f9faf6,transparent 35%,transparent 62%,#f9faf6 91%),
+             radial-gradient(#bfd6cb 0.85px,transparent 1px) center/18px 18px;
+}
+.label,#agents {font:600 12px/1.8 monospace;letter-spacing:.1em;color:var(--green);text-transform:uppercase}
+.label:before {content:'';display:inline-block;width:7px;height:7px;background:#239465;border-radius:50%;margin:0 10px 1px 0}
+h1 {font-size:clamp(34px,7.3vw,96px);letter-spacing:-.072em;line-height:1.04;font-weight:600;margin:20px 0 24px}
+em {font:italic 1.08em/.98 Georgia,'Times New Roman',serif;letter-spacing:-.055em;color:var(--green)}
+p,li {color:var(--muted)}
+.hero p {max-width:580px;margin:auto;font-size:clamp(16px,1.6vw,19px);text-wrap:balance}
+.actions {justify-content:center;gap:12px;margin:30px 0 14px}
+.actions a {border:1px solid #bbcec3;border-radius:12px;background:white;padding:14px 24px;font-weight:600;box-shadow:0 2px 4px #13372a0a}
+.actions .primary {color:white;background:#154f40;border-color:#154f40}
+.actions span {margin-left:12px}
+.hero .note {font-size:13px}
+#ui {display:block;max-width:1020px;margin:48px auto 42px;background:#ffffff85;border:1px solid #cbded1;border-radius:22px;padding:clamp(4px,1vw,12px);box-shadow:0 22px 50px -18px #123f322e;cursor:zoom-in}
+#ui img {display:block;width:100%;height:auto;border-radius:12px;border:1px solid var(--line)}
+#agents {text-wrap:balance;word-spacing:.6em}
+.split {display:grid;grid-template-columns:4fr 5fr;gap:9%;align-items:start;border-top:1px solid var(--line);padding:80px 0}
+h2 {font-size:clamp(34px,4vw,48px);letter-spacing:-.06em;line-height:1.1;margin-top:14px;font-weight:600}
+ol {padding-left:30px}
+li {padding-left:10px}
+li+li,details+details {border-top:1px solid var(--line);margin-top:20px;padding-top:20px}
+h3,summary {font-size:19px;color:var(--ink);letter-spacing:-.025em;font-weight:600}
+summary,button {cursor:pointer}
+li::marker {font:15px monospace;color:var(--green)}
+code,pre {font:14px/1.65 monospace;overflow-wrap:anywhere}
+li code {display:block;width:fit-content;background:#e5f0e9;color:#124632;padding:4px 10px;border-radius:6px;margin:10px 0}
+.terminal {min-width:0;border-radius:18px;background:#10382f;color:#effaf0;padding:24px}
+button {font:600 14px system-ui;color:inherit;border:none;border-radius:7px;background:transparent;padding:9px 12px}
+button:hover {text-decoration:underline}
+button[aria-pressed=true],#copy {background:#cdf3dc;color:var(--ink)}
+pre {white-space:pre-wrap;margin:24px 0;user-select:all}
+[role=status] {font-size:14px;margin-left:10px}
+footer {border-top:1px solid var(--line)}
+footer strong {margin-right:auto}
+@media(max-width:740px) {
+  header,footer {height:68px;font-size:13px}
+  nav a:first-child {display:none}
+  .brand {font-size:19px;gap:6px}
+  .split {grid-template-columns:100%;gap:22px;padding:42px 0}
+  .actions a {padding:12px;font-size:14px}
+  .actions span {margin-left:4px}
+  .terminal {padding:16px}
+  button {padding:9px}
+  #agents {font-size:11px;word-spacing:.2em}
+  #ui {margin:32px auto 24px;border-radius:14px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  html {scroll-behavior:smooth}
+  .actions a,#ui {transition:transform .2s ease}
+  .actions a:hover,#ui:hover {transform:translateY(-3px);text-decoration:none}
+}
+.arrow {
+  display:inline-block;
+  position:relative;
+  width:.56em;
+  height:.56em;
+  margin-left:.4em;
+  border:solid currentColor;
+  border-width:1.5px 1.5px 0 0;
+}
+.arrow::after {
+  content:"";
+  position:absolute;
+  right:0;
+  top:0;
+  width:.68em;
+  height:1.5px;
+  background:currentColor;
+  transform-origin:100% 0;
+  transform:rotate(-45deg);
+}
