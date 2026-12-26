@@ -28,6 +28,13 @@ jobs:
       - run: npm run build:sea
       - run: node bundle.cjs --version
       - run: npm pack
+      - name: Check the published tarball on Node 18
+        if: matrix.node == 22 && runner.os == 'Linux'
+        run: |
+          mkdir -p "$RUNNER_TEMP/package-check"
+          tar xzf modelcfg-*.tgz -C "$RUNNER_TEMP/package-check"
+          cd "$RUNNER_TEMP/package-check/package"
+          MODELCFG_HOME="$RUNNER_TEMP/fixture" npx --yes --package=node@18 node bin/cli.js all deepseek/example --dry-run
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -37,12 +44,7 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - name: Inspect build dependencies
-        run: |
-          for pkg in yaml@2.9.0 jsonc-parser@3.3.1 smol-toml@1.4.2 smol-toml@1.9.1; do
-            npm view "$pkg" version dist.integrity
-          done
-          npm audit --audit-level=critical
+      - run: npm audit --audit-level=high
       - run: npm install --ignore-scripts --no-save playwright-core@1.55.0
       - run: node tools/browser-check.js
       - uses: actions/upload-artifact@v4

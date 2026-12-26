@@ -2,6 +2,10 @@ import {p,readJson,writeJson,hash,stage,readText} from './transaction.js';
 import {parseToml,patchToml} from '../adapters/formats.js';
 
 const ledger=p('.modelcfg/managed.json');
+export function isManaged(file,keys,value){
+  if(typeof value!=='string')return false;
+  return readJson(ledger)?.keys?.some(e=>e.file===file && JSON.stringify(e.keys)===JSON.stringify(keys) && e.digest===hash(value))||false;
+}
 export function ownKey(pid,file,keys,value) {
   const entries=readJson(ledger)||{keys:[]};
   entries.keys=entries.keys.filter(k=>k.file!==file||JSON.stringify(k.keys)!==JSON.stringify(keys));

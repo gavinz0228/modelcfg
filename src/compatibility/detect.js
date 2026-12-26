@@ -40,8 +40,11 @@ export function detect(id,fresh=false) {
     if(version) {
       const major=Number(version.split('.')[0]);
       const known=Number(registry[id].floor.split('.')[0]);
-      status=verified[id]?.includes(version)?'verified':major===known || id==='opencode' && major===2?'unverified':'incompatible';
-      if(status==='incompatible')reason='Unsupported major version';
+      const floor=registry[id].floor.split('.').map(Number);
+      const cmp=version.split('.').map((n,i)=>parseInt(n,10)-floor[i]).find(n=>n!==0)||0;
+      status=verified[id]?.includes(version)?'verified':
+        cmp>=0 && (major===known || id==='opencode' && major===2)?'unverified':'incompatible';
+      if(status==='incompatible')reason='Outside supported version range';
     } else if(result.error?.code!=='ENOENT' && !(process.platform==='win32' && result.status===1)) {
       status='unknown';reason='Cannot identify installed version';
     }

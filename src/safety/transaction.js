@@ -18,7 +18,7 @@ export function registerFiles(files) {
 }
 
 function check(file) {
-  if (!allowed.has(file)) throw new Error('Unknown configuration path');
+  if (!allowed.has(file) || file===HOME || file===path.parse(file).root) throw new Error('Unknown configuration path');
   const root = file.startsWith(HOME + path.sep) ? HOME : path.parse(file).root;
   let dir = file;
   while (dir !== root) {
@@ -109,10 +109,12 @@ export function stage(file,text,fields) {
 
 function parse(text,file) {
   const errors=[];
-  const tree=jsonc.parseTree(text,errors,{allowTrailingComma:file.endsWith('.jsonc'),disallowComments:!file.endsWith('.jsonc')});
+  const comments=/\.json[c5]$/.test(file)||file.endsWith('openclaw.json');
+  const tree=jsonc.parseTree(text,errors,{allowTrailingComma:comments,disallowComments:!comments});
   const bad=()=>{throw new Error('Invalid or ambiguous JSON in '+file+' (original preserved)');};
   if (errors.length || tree?.type!=='object') bad();
   function validate(node) {
+    if (node.type==='number' && (!Number.isFinite(node.value) || Number.isInteger(node.value) && !Number.isSafeInteger(node.value)))bad();
     if (node.type==='object') {
       const keys=node.children.map(c=>c.children[0].value);
       if (keys.length!==new Set(keys).size || keys.includes('__proto__')) bad();
@@ -198,7 +200,7 @@ export function transaction(action,fn,{dryRun=false,versions={},expectedPlan,ver
       const result=fn();
       const entries=[...plan.files.values()];
       const modified=entries.filter(e=>e.text!==e.before);
-      const at=Date.now();
+      const at=Math.max(Date.now(),dryRun?0:(records()[0]?.at||0)+1);
       const record={id:at+'-'+randomUUID(),at,action,versions,files:modified.map(({text,...e})=>({...e,from:hash(e.before),to:hash(text)}))};
       const preview=summary(record);
       const revision=hash(JSON.stringify([action,versions,entries.map(e=>[e.file,hash(e.before),hash(e.text)])]));
@@ -258,7 +260,19 @@ export function restore(id='original',options={}) {
     for(const e of targets.values()) {
       if(hash(e.before)!==e.from) throw new Error('Damaged snapshot');
       const current=hash(readText(e.file));
-      if(current!==(selected?e.to:last.get(e.file))) throw conflict(e.file);
+      if(current!==last.get(e.file)) throw conflict(e.file);
+      if(selected && current!==e.to) {
+        // Follow the hash chain back through our own writes only.
+        let cursor=current;
+        for(const row of rows){
+          if(row===selected)break;
+          const changed=row.files.find(x=>x.file===e.file);
+          if(!changed)continue;
+          if(cursor!==changed.to)throw conflict(e.file);
+          cursor=changed.from;
+        }
+        if(cursor!==e.to)throw conflict(e.file);
+      }
       stage(e.file,e.before,e.fields);
       plan.files.get(e.file).restoreMode=e.mode;
     }

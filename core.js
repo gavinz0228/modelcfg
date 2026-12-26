@@ -54,6 +54,8 @@ export function switchAgents(target,pid,model,options={}) {
     targets.push({id,a,info});
   }
   if(!targets.length)throw new Error('No installed agents. See modelcfg doctor.');
+  if(!options.dryRun && !options.expectedPlan && targets.some(t=>t.info.status==='unverified'))
+    throw new Error('Unverified agent version. Preview with --dry-run, review the files, then repeat with --revision=<hash>.');
   const change=transaction('switch',()=>{
     reloadState();
     const prov=options.provider||resolveProvider(pid);
