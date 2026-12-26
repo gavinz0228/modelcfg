@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
   HOME, STATE_DIR,
   state, publicProviders, setProvider, deleteProvider, resetPreset, resolveProvider,
-  adapters, agentStatus, fetchModels, modelMeta, pingProvider,
+  adapters, agentStatus, history, restore, switchAgents, fetchModels, modelMeta, pingProvider,
   sanitizeId, maskKey, backups, restoreAll,
 } from '../core.js';
 
@@ -31,7 +31,7 @@ function closeRL() {
 }
 
 const LINEQ = [];
-if (!process.stdin.isTTY) {
+if (!process.stdin.isTTY && !process.argv.slice(2).some(a=>['ui','serve','web','--version','-v','--json','doctor','history','ls','providers','keys','backups'].includes(a))) {
   const buf = Buffer.alloc(65536);
   let n;
   let input = '';
@@ -175,12 +175,14 @@ async function resolveProviderInput(rawPid, selected = null) {
     if (resolveProvider(pid)) return pid;
     const hit = fuzzyProvider(pid);
     if (Array.isArray(hit)) {
+      if(JSON_MODE || !process.stdin.isTTY && !LINEQ.length) throw new Error('Ambiguous provider: '+hit.join(', '));
       const sel = await pick('Provider', hit.map(id => ({ id, label: `${id} — ${state.providers[id].label}` })));
       return sel?.id || null;
     }
     if (hit) return hit;
     throw new Error(`unknown provider: ${rawPid}`);
   }
+  if(JSON_MODE) throw new Error('Explicit provider required with --json');
   const items = Object.keys(state.providers).map(id => ({ id, label: `${id} — ${state.providers[id].label}` }));
   const sel = await pick('Select provider', items, { selected });
   return sel?.id || null;
@@ -192,9 +194,11 @@ async function resolveModelInput(pid, rawModel, selected = null) {
     if (!list.length) return rawModel;
     const hit = fuzzyOne(rawModel, list);
     if (hit) return hit;
+    if(JSON_MODE || !process.stdin.isTTY && !LINEQ.length) throw new Error('Ambiguous or missing model: '+rawModel);
     const sel = await pick(`Model (${pid}) — no exact match, pick one`, list, { prefilter: rawModel });
     return sel || null;
   }
+  if (JSON_MODE) throw new Error('Explicit model required with --json');
   if (list.length) {
     const sel = await pick(`Select model (${pid})`, list, { selected });
     return sel || null;
@@ -227,16 +231,19 @@ function resolveAgentId(name) {
   return AGENT_ALIASES[name] || name;
 }
 
-function doSwitch(agentId, pid, model) {
-  const a = adapters[agentId];
-  const prov = resolveProvider(pid);
-  if (!prov) throw new Error(`unknown provider: ${pid}`);
-  const note = a.apply(pid, model, prov);
-  if (!JSON_MODE) {
-    console.log(`  ${c('green', '✓')} ${a.label} → ${c('cyan', pid)} / ${model} ${c('dim', '(' + note + ')')}`);
-    console.log(`    ${c('dim', '→ ' + a.configPath)}`);
-  }
-  return { id: agentId, label: a.label, provider: pid, model, note, configPath: a.configPath };
+function showPlan(change) {
+  if(JSON_MODE)return console.log(JSON.stringify(change,null,2));
+  if(change.skipped?.length)console.log('Skipped uninstalled agents · '+change.skipped.join(', '));
+  if(!change.files.length)return console.log('No changes');
+  console.log(change.dryRun?'Preview · no files written':'Snapshot '+change.id);
+  for(const e of change.files)console.log('  '+e.kind+' '+e.file+'  '+c('dim',e.fields.join(', ')));
+  if(change.dryRun)console.log('Revision '+change.revision);
+}
+function doSwitch(agentId,pid,model) {
+  const change=switchAgents(agentId,pid,model,{dryRun,includeMissing,expectedPlan});
+  if(JSON_MODE && !dryRun)return console.log(JSON.stringify(agentId==='all'?change.result:change.result[0],null,2));
+  for(const row of change.result)if(!JSON_MODE)console.log('  '+row.label+' → '+pid+'/'+model+' · '+row.status);
+  showPlan(change);
 }
 
 function printAgents() {
@@ -288,8 +295,7 @@ async function switchAgent(rawAgentId, args = []) {
   if (!pid) return;
   const model = await resolveModelInput(pid, parsed.model, cur?.model);
   if (!model) return;
-  const res = doSwitch(agentId, pid, model);
-  if (JSON_MODE) console.log(JSON.stringify(res, null, 2));
+  doSwitch(agentId,pid,model);
 }
 
 async function switchAll(args = []) {
@@ -299,11 +305,7 @@ async function switchAll(args = []) {
   if (!pid) return;
   const model = await resolveModelInput(pid, parsed.model);
   if (!model) return;
-  const results = [];
-  for (const agentId of Object.keys(adapters)) {
-    results.push(doSwitch(agentId, pid, model));
-  }
-  if (JSON_MODE) console.log(JSON.stringify(results, null, 2));
+  doSwitch('all',pid,model);
 }
 
 async function interactive() {
@@ -411,6 +413,7 @@ function openBrowser(url) {
   const args = process.platform === 'win32' ? ['/c', 'start', '', url] : [url];
   try {
     const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
+    child.on('error',()=>console.error('Open '+url+' manually'));
     child.unref();
   } catch {}
 }
@@ -418,10 +421,13 @@ function openBrowser(url) {
 // ---------- CLI parse & dispatch ----------
 
 const rawArgs = process.argv.slice(2);
-let JSON_MODE = false;
+let JSON_MODE=false, dryRun=false, includeMissing=false, expectedPlan;
 const pos = [];
 for (const a of rawArgs) {
   if (a === '--json') JSON_MODE = true;
+  else if(a==='--dry-run') dryRun=true;
+  else if(a==='--include-missing')includeMissing=true;
+  else if(a.startsWith('--revision='))expectedPlan=a.slice(11);
   else pos.push(a);
 }
 
@@ -455,7 +461,13 @@ ${c('bold', 'API Keys & Providers')}
 ${c('bold', 'State & Backups')}
   modelcfg ls                           list agents and current models
   modelcfg backups                      list original .modelcfg.bak backups
-  modelcfg restore                      restore every config to its pre-modelcfg state
+  modelcfg doctor                       check versions and configuration
+  modelcfg diff [agent|all] <p>/<m>     preview a change without writing
+  modelcfg history                      list snapshots, newest first
+  modelcfg undo                         reverse the most recent change
+  modelcfg restore [id]                 restore the original setup or a snapshot
+  --dry-run  --revision=<preview hash>  preview or apply a reviewed operation
+  --include-missing                     provision uninstalled agents explicitly
   modelcfg update                       self-update (or show package-manager upgrade command)
   modelcfg --version                    print version
 
@@ -465,7 +477,7 @@ ${c('dim', 'aliases: cc/claude-code, codex-cli, open-code, claw · compat: use, 
 `;
 
 const VERBS = new Set([
-  'ls', 'list', 'providers', 'ps', 'models', 'keys', 'key', 'set-key', 'key-rm', 'unset-key',
+  'doctor','diff','history','all','ls', 'list', 'providers', 'ps', 'models', 'keys', 'key', 'set-key', 'key-rm', 'unset-key',
   'test', 'update', 'self-update', 'upgrade', 'restore', 'undo', 'backups', 'bak',
   'use', 'use-all', 'set', 'add', 'reset', 'rm', 'remove', 'ui', 'web', 'serve',
   'help', '-h', '--help', '-v', '--version',
@@ -476,8 +488,25 @@ if (shadowed.length) console.error(c('amber', `⚠ agent name shadowed by a verb
 
 let keepAlive = false;
 
+async function main() {
 try {
-  if (!cmd) {
+  if(dryRun && !['diff','restore','undo','all','use','use-all'].includes(cmd) && !Object.hasOwn(adapters,resolveAgentId(cmd)))throw new Error('Dry run supports switch, undo and restore only');
+  if(cmd==='doctor'){
+    const rows=agentStatus(true);
+    if(JSON_MODE)console.log(JSON.stringify(rows,null,2));
+    else for(const row of rows)console.log([row.label,row.version||'—',row.status,row.valid?'valid':'invalid',row.configPath,row.reason].join('  '));
+    if(rows.some(row=>!row.valid||['incompatible','unknown'].includes(row.status)))process.exitCode=1;
+  } else if(cmd==='history'){
+    const rows=history();
+    if(JSON_MODE)console.log(JSON.stringify(rows,null,2));
+    else if(!rows.length)console.log('No changes yet');
+    else for(const r of rows)console.log(r.id+'  '+new Date(r.at).toISOString()+'  '+r.action+'  '+r.files.length+' files');
+  } else if(cmd==='diff'){
+    dryRun=true;
+    if(!args.length){const row=history()[0];if(row)showPlan(row);else console.log(JSON_MODE?'null':'No changes yet');}
+    else if(args[0]==='all')await switchAll(args.slice(1));
+    else await switchAgent(args[0],args.slice(1));
+  } else if (!cmd) {
     await interactive();
   } else if (cmd === 'help' || cmd === '-h' || cmd === '--help') {
     console.log(HELP);
@@ -498,7 +527,8 @@ try {
     let k = args.slice(1).join(' ');
     if (!k) {
       const typed = await askLine('key (empty clears): ');
-      k = (typed ?? '').trim();
+      if(typed===null)throw new Error('Key input cancelled. No changes.');
+      k = typed.trim();
     }
     setProvider(pid, { key: k });
     console.log(`  ${c('green', '✓')} ${pid} key: ${formatKeyMask(state.providers[pid].key)}`);
@@ -576,10 +606,7 @@ try {
     else if (!list.length) console.log(c('dim', 'no backups yet'));
     else for (const b of list) console.log('  ' + b.file.replace(HOME, '~'));
   } else if (cmd === 'restore' || cmd === 'undo') {
-    const list = restoreAll();
-    if (JSON_MODE) console.log(JSON.stringify({ restored: list.map(b => b.file.replace(HOME, '~')) }, null, 2));
-    else if (!list.length) console.log(c('dim', 'no backups to restore'));
-    else for (const b of list) console.log(`  ${c('green', '✓')} restored ${b.file.replace(HOME, '~')}`);
+    showPlan(restore(cmd==='undo'?'latest':args[0]||'original',{dryRun,expectedPlan}));
   } else if (cmd === 'update' || cmd === 'self-update' || cmd === 'upgrade') {
     await selfUpdate();
   } else if (cmd === 'set' || cmd === 'add') {
@@ -618,10 +645,11 @@ try {
     }
     let serverMod;
     try {
-      serverMod = await import('../server.js');
+      serverMod = typeof __STANDALONE__!=='undefined' ? null : await import('../server.js');
     } catch {
       throw new Error('Web UI server files are not present in this standalone binary. Use npm/brew/git install for `modelcfg ui`.');
     }
+    if(!serverMod)throw new Error('Web UI requires the npm or zip distribution');
     keepAlive = true;
     const { server, port: boundPort, host: boundHost } = await serverMod.startServer({ port, host });
     const url = `http://${boundHost}:${boundPort}`;
@@ -641,7 +669,7 @@ try {
     throw new Error(`unknown command: ${cmd} (run: modelcfg help)`);
   }
 } catch (e) {
-  console.error(c('red', '✗ ' + e.message));
+  console.error(JSON_MODE?JSON.stringify({ok:false,error:e.message}):c('red', '✗ ' + e.message));
   process.exitCode = 1;
 } finally {
   if (!keepAlive) closeRL();
@@ -651,3 +679,6 @@ if (!keepAlive && cmd !== 'update' && cmd !== 'self-update' && cmd !== 'upgrade'
   const notice = await updateNotice();
   if (notice) console.error(c('dim', notice));
 }
+
+}
+main().catch(err=>{console.error(err.message);process.exitCode=1;});

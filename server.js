@@ -7,7 +7,7 @@ import {
   HOME,
   publicProviders, setProvider, deleteProvider, resetPreset, resolveProvider,
   fetchModels, modelMeta, pingProvider,
-  adapters, agentStatus, backups, restoreAll,
+  adapters, agentStatus, backups, restore, history, switchAgents, reloadState,
 } from './core.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -63,6 +63,15 @@ function readBody(req) {
 
 async function handleApi(req, res, url) {
   const pathname = url.pathname;
+  if(req.method!=='GET') {
+    const origin=req.headers.origin;
+    if(origin && origin!=='http://'+req.headers.host)return sendJson(res,{error:'Use the local UI origin'},403);
+    if(req.headers['sec-fetch-site']==='cross-site')return sendJson(res,{error:'Cross-site request blocked'},403);
+    if(req.method!=='DELETE' && req.headers['content-type'] && !/^application\/json\b/i.test(req.headers['content-type']))return sendJson(res,{error:'JSON required'},415);
+  }
+  reloadState();
+  if(pathname==='/api/doctor' && req.method==='GET')return sendJson(res,{agents:agentStatus(true)});
+  if(pathname==='/api/history' && req.method==='GET')return sendJson(res,{history:history()});
   let m;
 
   if (pathname === '/api/state' && req.method === 'GET') {
@@ -70,7 +79,7 @@ async function handleApi(req, res, url) {
       mode: 'local',
       providers: publicProviders(),
       agents: agentStatus(),
-      backupCount: backups().length,
+      backupCount: backups().length, historyCount:history().length,
     });
   }
 
@@ -117,30 +126,12 @@ async function handleApi(req, res, url) {
     const prov = resolveProvider(pid);
     if (!prov || !model) return sendJson(res, { error: 'provider and model required' }, 400);
 
-    if (target === 'all') {
-      const results = [];
-      for (const [id, adapter] of Object.entries(adapters)) {
-        const note = adapter.apply(pid, model, prov);
-        results.push({ id, label: adapter.label, note, current: adapter.read() });
-      }
-      return sendJson(res, {
-        ok: true,
-        note: `updated ${results.length} agents`,
-        results,
-        agents: agentStatus(),
-        backupCount: backups().length,
-      });
-    }
-
-    const adapter = adapters[target];
-    if (!adapter) return sendJson(res, { error: 'unknown agent' }, 404);
-    const note = adapter.apply(pid, model, prov);
-    return sendJson(res, {
-      ok: true,
-      note,
-      current: adapter.read(),
-      backupCount: backups().length,
-    });
+    if(target!=='all' && !Object.hasOwn(adapters,target))return sendJson(res,{error:'Unknown agent'},404);
+    try {
+      const change=switchAgents(target,pid,model,{dryRun:body.dryRun===true,expectedPlan:body.revision,includeMissing:body.includeMissing===true});
+      return sendJson(res,{...change,ok:true,results:change.result,current:change.result[0]?.current,
+        agents:agentStatus(),backupCount:backups().length});
+    }catch(e){return sendJson(res,{error:e.message},e.statusCode||422);}
   }
 
   if (pathname === '/api/test' && req.method === 'POST') {
@@ -172,13 +163,11 @@ async function handleApi(req, res, url) {
   }
 
   if (pathname === '/api/restore' && req.method === 'POST') {
-    const restored = restoreAll().map(b => b.file.replace(HOME, '~'));
-    return sendJson(res, {
-      ok: true,
-      restored,
-      agents: agentStatus(),
-      backupCount: backups().length,
-    });
+    const body=await readBody(req);
+    const change=restore(body.id||'original',{dryRun:body.dryRun===true,expectedPlan:body.revision});
+    reloadState();
+    const {result,...preview}=change;
+    return sendJson(res,{ok:true,...preview,restored:preview.files.map(e=>e.file),agents:agentStatus(),backupCount:backups().length});
   }
 
   return sendJson(res, { error: 'not found' }, 404);
@@ -186,8 +175,12 @@ async function handleApi(req, res, url) {
 
 function createServer() {
   return http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://localhost');
     try {
+      const url = new URL(req.url, 'http://localhost');
+      const host = req.headers.host?.toLowerCase().replace(/:\d+$/,'');
+      if(!['localhost','127.0.0.1','[::1]'].includes(host))return sendJson(res,{error:'Loopback host required'},403);
+      res.setHeader('x-frame-options','DENY');
+      res.setHeader('x-content-type-options','nosniff');
       if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
 
       if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -220,6 +213,7 @@ function startServer({
   host = process.env.HOST || '127.0.0.1',
   quiet = false,
 } = {}) {
+  if(!['127.0.0.1','localhost','::1'].includes(host))throw new Error('Use a loopback host and SSH port forwarding');
   const server = createServer();
   return new Promise((resolve, reject) => {
     server.once('error', reject);

@@ -1,0 +1,103 @@
+import { isDeepStrictEqual } from 'node:util';
+import { yaml,toml } from '../vendor.js';
+
+export function parseToml(text) {
+  try { return toml(text); }
+  catch { throw new Error('Invalid Codex TOML. Original preserved.'); }
+}
+function fail() { throw new Error('Cannot safely edit this configuration layout'); }
+export function readCodexConfig(text) {
+  const {model,model_provider}=parseToml(text);
+  return model ? {model,provider:model_provider||'openai'} : null;
+}
+
+// Replace scalar tokens only. A second parse must equal the intended tree,
+// including every unknown key and every table outside the selected provider.
+export function patchToml(text,edits) {
+  const expected=parseToml(text);
+  const nl=text.includes('\r\n')?'\r\n':'\n';
+  let lines=text?text.split(nl):[];
+  if(lines.at(-1)==='')lines.pop();
+  for(const [keys,value] of edits) {
+    let obj=expected;
+    for(const k of keys.slice(0,-1)) {
+      if(!Object.hasOwn(obj,k)) obj[k]={};
+      obj=obj[k];
+      if(!obj || typeof obj!=='object'||Array.isArray(obj))fail();
+    }
+    const key=keys.at(-1);
+    if(obj[key]===value)continue;
+    if(Object.hasOwn(obj,key) && typeof obj[key]!==typeof (value??'')) fail();
+    const parent=keys.slice(0,-1).join('.');
+    let current='',start=parent?-1:0,index=-1,comment='';
+    for(let i=0;i<lines.length;i++){
+      const header=lines[i].match(/^\s*\[([^\]]+)\]\s*(?:#.*)?$/);
+      if(header){
+        current=header[1].replace(/["'\s]/g,'');
+        if(current===parent) start=i+1;
+      } else if(/^\s*\[\[/.test(lines[i])) current=null;
+      if(current!==parent) continue;
+      const scalar=lines[i].match(/^\s*["']?([\w-]+)["']?\s*=\s*(?:"(?:\\.|[^"\\])*"|'[^']*'|true|false)(\s*(?:#.*)?)$/);
+      if(scalar?.[1]===key) {index=i;comment=scalar[2];}
+    }
+    if(index<0 && Object.hasOwn(obj,key))fail();
+    if(value===undefined) {
+      delete obj[key];
+      lines.splice(index,1,...(comment.trim()?[comment.trim()]:[]));
+    } else {
+      obj[key]=value;
+      const line=key+' = '+JSON.stringify(value)+comment;
+      if(index>=0)lines[index]=line;
+      else if(start>=0)lines.splice(start,0,line);
+      else lines.push('', '['+parent+']',line);
+    }
+  }
+  const result=lines.join(nl)+nl;
+  if(!isDeepStrictEqual(expected,parseToml(result)))fail();
+  return result;
+}
+export function updateCodexToml(text,pid,model,prov) {
+  if(!/^[\w-]+$/.test(pid) || Object.hasOwn(Object.prototype,pid))fail();
+  if(prov.wireApi==='chat' || prov.api==='anthropic') throw new Error('Codex requires a Responses-compatible provider');
+  const edits=[[['model'],model],[['model_provider'],pid]];
+  const official=pid==='openai' && !prov.key && prov.baseUrl.replace(/\/+$/,'')==='https://api.openai.com/v1';
+  if(!official) {
+    const table=['model_providers',pid];
+    const prev=parseToml(text).model_providers?.[pid];
+    const fields={name:prev?.name || prov.label || pid,base_url:prov.baseUrl,wire_api:'responses',requires_openai_auth:pid==='openai-codex' && !prov.key};
+    for (const [key,val] of Object.entries(fields)) edits.push([[...table,key],val]);
+    if(prov.key) edits.push([[...table,'http_headers','Authorization'],'Bearer '+prov.key]);
+  }
+  return patchToml(text,edits);
+}
+
+function hermesDoc(text) {
+  const doc=yaml.parseDocument(text,{strict:true,uniqueKeys:true,prettyErrors:false});
+  if(doc.errors.length || doc.warnings.length || (doc.contents && !yaml.isMap(doc.contents))) fail();
+  if(doc.has('model') && !yaml.isMap(doc.get('model',true)))fail();
+  return doc;
+}
+export function readHermesYaml(text) {
+  const doc=hermesDoc(text);
+  const model=doc.getIn(['model','default']);
+  return model?{model,provider:doc.getIn(['model','provider'])??null}:null;
+}
+export function updateHermesYaml(text,model,provider) {
+  const doc=hermesDoc(text);
+  const updates=[];
+  let insert=false;
+  for(const [key,value] of Object.entries({default:model,provider})) {
+    const path=['model',key];
+    const scalar=doc.getIn(path,true);
+    if(scalar) {
+      if(!yaml.isScalar(scalar)||scalar.anchor||typeof scalar.value!=='string')fail();
+      if(scalar.value!==value) updates.push([scalar.range[0],scalar.range[1],JSON.stringify(value)]);
+    } else insert=true;
+    doc.setIn(path,value);
+  }
+  let result=text;
+  if(insert) result=doc.toString({lineWidth:0}).replace(/\n/g,text.includes('\r\n')?'\r\n':'\n');
+  else for(const [start,end,v] of updates.sort((a,b)=>b[0]-a[0])) result=result.slice(0,start)+v+result.slice(end);
+  if(!isDeepStrictEqual(doc.toJS(),hermesDoc(result).toJS()))fail();
+  return result;
+}

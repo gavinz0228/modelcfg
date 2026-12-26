@@ -11,3 +11,5 @@ sea.prep.js
 !.dev.vars.example
 .env*
 !.env.example
+src/vendor.js
+bundle.cjs
