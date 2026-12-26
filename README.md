@@ -122,9 +122,15 @@ manages endpoints, credentials and protocols. **History** offers snapshot
 restore and undo. **Diagnostics** displays config paths and version status.
 The server accepts loopback hosts only. Forward the port over SSH for remote use.
 
-![Agents and switch preview](docs/screenshot.png)
+On phones, tap an agent to open the switcher at the bottom of the screen.
+Use the arrow in **Model** to see every detected model or type a custom ID.
+Cancel **Review** to keep editing. Closing the switcher leaves the configuration unchanged.
 
-[Mobile dark theme](docs/mobile.png) · [Hosted demo](https://modelcfg.gavindev.com/app/)
+![Agent list and model switcher](docs/screenshot.png)
+
+[Mobile dark theme](docs/mobile.png) · [Mobile switcher](docs/mobile-switch.png)
+
+The [hosted demo](https://modelcfg.gavindev.com/app/)
 uses simulated providers and never asks for credentials.
 
 ## Managed agents
