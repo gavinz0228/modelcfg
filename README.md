@@ -220,6 +220,47 @@ permission to create pull requests. If PR creation fails, the issue points to
 the proposed branch. Adapter changes require review and a new release.
 Already installed copies use their bundled compatibility list until upgraded.
 
+### Optional AI repair and patch releases
+
+Both features default to off. In repository Settings → Secrets and variables →
+Actions, set the following independently. Never put credentials in Variables.
+
+| Kind | Name | Purpose |
+| --- | --- | --- |
+| Secret | `OPENAI_API_KEY` | Dedicated OpenAI API project key for the proposal step only |
+| Variable | `MODELCFG_AI_REPAIR` | Set to `true` to allow paid repair requests |
+| Variable | `MODELCFG_PATCH_RELEASE` | Set to `true` to publish eligible human-merged bot changes |
+
+The repair workflow processes at most one eligible failed configuration job
+per failed scheduled or manual main run. It skips discovery, installation and
+schema-download failures. It sends the last 5,000 characters of the public CI
+job log, release notes, adapter, format helpers, previous regression test and
+probe source to GPT-6.3 Astra with storage disabled. Keep secrets out of CI logs.
+The generated adapter and regression test run in a separate read-only job
+without the API key. Only passing candidates get a PR. Inspect the entire
+diff, including test code, before merging. No automated approval or merge.
+
+The budget ledger lives on `automation/repair-budget`. Do not delete or edit it.
+A reservation is made before each call, including calls that fail. Subsequent
+failed upstream runs can try again up to three total calls per agent/version,
+with 15 calls across the repository per UTC month. Existing repair branches
+block new proposals for that version. With a 30,000-byte prompt limit and
+9,000 output tokens at standard $8/$40 per million tokens, the estimated
+ceiling before protocol overhead is $0.60 per call, $1.80 per target and
+$9 per month. These are conservative estimates at those rates, not billing
+limits. Review pricing before enabling. Disable the variable to stop new runs.
+
+After a human merges a same-repository GitHub Actions PR that only changes
+the verified list or one adapter and its matching test, the release workflow
+reruns platform checks. It requires the merge to remain the main tip and
+the repository to permit the workflow's atomic version commit and tag push.
+Branch rules are respected. The workflow dispatches npm, Windows/GitHub
+Release and distribution jobs on the tag. Check each publisher separately.
+Direct Homebrew and Scoop updates require `TAP_TOKEN`. If permissions or
+concurrent changes block a release, inspect the run before retrying.
+Website, docs and ordinary contributor PRs do not trigger this workflow's
+publish steps.
+
 ## Development & Testing
 
 ```bash

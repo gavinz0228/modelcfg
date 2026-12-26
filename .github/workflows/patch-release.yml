@@ -1,0 +1,87 @@
+name: Release merged compatibility patches
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+permissions:
+  contents: read
+  pull-requests: read
+concurrency:
+  group: maintenance-release-${{ github.event.pull_request.merged && github.event.pull_request.user.login == 'github-actions[bot]' && 'bot' || github.run_id }}
+  cancel-in-progress: false
+jobs:
+  gate:
+    if: >-
+      vars.MODELCFG_PATCH_RELEASE == 'true' &&
+      github.event.pull_request.merged &&
+      github.event.pull_request.user.login == 'github-actions[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      eligible: ${{ steps.check.outputs.result }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/github-script@v8
+        id: check
+        with:
+          script: |
+            const { eligible } = await import(process.cwd() + '/tools/patch-release.js')
+            const pr = context.payload.pull_request
+            const changes = await github.paginate(github.rest.pulls.listFiles, {...context.repo, pull_number:pr.number})
+            return eligible(pr, process.env.GITHUB_REPOSITORY, changes)
+  checks:
+    needs: gate
+    if: needs.gate.outputs.eligible == 'true'
+    uses: ./.github/workflows/checks.yml
+  release:
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          fetch-depth: 0
+      - name: Atomically advance main and tag the tested merge
+        id: tag
+        env:
+          MERGE: ${{ github.event.pull_request.merge_commit_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$MERGE"
+          tag=$(node --input-type=module <<'JS'
+          import {bump} from './tools/patch-release.js';
+          import fs from 'node:fs';
+          const files=['package.json','package-lock.json'];
+          const docs=files.map(f=>JSON.parse(fs.readFileSync(f,'utf8')));
+          console.log(bump(...docs));
+          files.forEach((f,i)=>fs.writeFileSync(f,JSON.stringify(docs[i],null,2)+'\n'));
+          JS
+          )
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-parse "$tag^")" = "$MERGE"
+            test "$(git rev-parse "$tag")" = "$(git rev-parse origin/main)"
+            git diff --quiet "$tag" -- package.json package-lock.json
+          else
+            test "$(git rev-parse origin/main)" = "$MERGE"
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add package.json package-lock.json
+            git commit -m "Release $tag"
+            git tag "$tag"
+            git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      # Tag pushes using GITHUB_TOKEN do not fan out to push workflows.
+      - name: Dispatch existing publishers at the exact tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          gh workflow run publish.yml --ref "$TAG"
+          gh workflow run build-win.yml --ref "$TAG"
+          gh workflow run update-distro.yml --ref "$TAG"
