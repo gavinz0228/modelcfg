@@ -29,9 +29,9 @@ try {
     await page.waitForFunction(()=>document.querySelector('#health')?.textContent && !document.querySelector('#health').textContent.includes('Checking'));
     assert.equal(await page.locator('.agent').count(),6);
     await fit();
-    await page.screenshot({path:'agents-'+width+'.png',fullPage:true});
+    await page.screenshot({path:'agents-'+width+'.png',fullPage:true,animations:'disabled'});
     await page.click('#theme');
-    await page.screenshot({path:'dark-'+width+'.png',fullPage:true});
+    await page.screenshot({path:'dark-'+width+'.png',fullPage:true,animations:'disabled'});
     await page.click('[data-act=all]');
     await page.selectOption('#provider','omlx');
     await page.fill('#model','review-model');

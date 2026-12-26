@@ -37,6 +37,12 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
+      - name: Inspect build dependencies
+        run: |
+          for pkg in yaml@2.9.0 jsonc-parser@3.3.1 smol-toml@1.4.2 smol-toml@1.9.1; do
+            npm view "$pkg" version dist.integrity
+          done
+          npm audit --audit-level=critical
       - run: npm install --ignore-scripts --no-save playwright-core@1.55.0
       - run: node tools/browser-check.js
       - uses: actions/upload-artifact@v4
