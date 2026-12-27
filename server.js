@@ -1,3 +1,4 @@
+import {configStamp} from './src/safety/transaction.js';
 // modelcfg — local HTTP server for the Web UI. Zero external dependencies.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -69,6 +70,9 @@ async function handleApi(req, res, url) {
     if(req.headers['sec-fetch-site']==='cross-site')return sendJson(res,{error:'Cross-site request blocked'},403);
     if(req.method!=='DELETE' && req.headers['content-type'] && !/^application\/json\b/i.test(req.headers['content-type']))return sendJson(res,{error:'JSON required'},415);
   }
+  if(pathname==='/api/stamp' && req.method==='GET')return sendJson(res,{stamp:configStamp()});
+  const stamp=url.searchParams.get('stamp')??undefined;
+  const snapshot=pathname==='/api/state'?configStamp():undefined;
   reloadState();
   if(pathname==='/api/doctor' && req.method==='GET')return sendJson(res,{agents:agentStatus(true)});
   if(pathname==='/api/history' && req.method==='GET')return sendJson(res,{history:history()});
@@ -76,7 +80,7 @@ async function handleApi(req, res, url) {
 
   if (pathname === '/api/state' && req.method === 'GET') {
     return sendJson(res, {
-      mode: 'local',
+      mode: 'local', stamp:snapshot,
       providers: publicProviders(),
       agents: agentStatus(),
       backupCount: backups().length, historyCount:history().length,
@@ -94,10 +98,10 @@ async function handleApi(req, res, url) {
   if ((m = pathname.match(/^\/api\/providers\/([^/]+)\/reset$/)) && req.method === 'POST') {
     const pid = decodeURIComponent(m[1]);
     try {
-      resetPreset(pid);
+      resetPreset(pid,stamp);
       return sendJson(res, { ok: true, id: pid, provider: publicProviders()[pid] });
     } catch (e) {
-      return sendJson(res, { error: e.message }, 400);
+      return sendJson(res, { error: e.message }, e.statusCode||400);
     }
   }
 
@@ -105,16 +109,16 @@ async function handleApi(req, res, url) {
     const pid = decodeURIComponent(m[1]);
     const body = await readBody(req);
     try {
-      const saved = setProvider(pid, body);
+      const saved = setProvider(pid, body,stamp);
       return sendJson(res, { ok: true, id: saved.id, provider: publicProviders()[saved.id] });
     } catch (e) {
-      return sendJson(res, { error: e.message }, 400);
+      return sendJson(res, { error: e.message }, e.statusCode||400);
     }
   }
 
   if ((m = pathname.match(/^\/api\/providers\/([^/]+)$/)) && req.method === 'DELETE') {
     const pid = decodeURIComponent(m[1]);
-    if (!deleteProvider(pid)) return sendJson(res, { error: 'unknown provider' }, 404);
+    if (!deleteProvider(pid,stamp)) return sendJson(res, { error: 'unknown provider' }, 404);
     return sendJson(res, { ok: true });
   }
 

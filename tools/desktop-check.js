@@ -69,6 +69,15 @@ try{
       await page.waitForSelector('#modal',{state:'hidden'});
       await page.click('nav a[href="#agents"]');
       await page.locator('[data-agent=pi]').filter({hasText:'qwen4-35b'}).waitFor();
+      await page.click('nav a[href="#providers"]');
+      const r=await fetch('http://127.0.0.1:'+port+'/api/providers/external',{
+        method:'PUT',headers:{'content-type':'application/json'},
+        body:JSON.stringify({label:'External',baseUrl:'http://127.0.0.1:1234/v1'})
+      });
+      assert.equal(r.status,200);
+      await page.waitForSelector('[data-provider=external]',{timeout:10000});
+      await page.click('nav a[href="#diagnostics"]');
+      await page.getByText(/modelcfg Desktop/).waitFor();
     }
     await page.close();
   }

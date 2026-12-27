@@ -45,6 +45,7 @@ function error(e){
   box.hidden=false;box.textContent=e.message||String(e);
 }
 async function api(url,method='GET',data){
+  if(state?.stamp && url.startsWith('providers/') && method!=='GET')url+='?stamp='+state.stamp;
   if(demo() && method!=='GET')throw Error('Demo is read-only');
   if(desktop){
     const {status,body}=await desktop.invoke('engine',{request:{route:url,method,data}})
@@ -181,7 +182,12 @@ function providersView(){
   return '<section class="grid">'+entries().map(([id,p])=>'<button class="card provider" data-provider="'+escape(id)+'"><span class="line"><strong class="cut">'+escape(providerName(id))+'</strong>'+icon('edit',16)+'</span><span class="mono cut">'+escape(p.baseUrl||'No URL')+'</span><span class="line">'+dot(id)+'<small>'+escape(p.hasKey?'Key saved':p.api)+'</small></span></button>').join('')+'</section>';
 }
 function diagnostics(){
-  return '<section class="card">'+state.agents.map(a=>'<div class="item detail"><div class="identity">'+agentLogo(a.id)+'<div><strong>'+escape(a.label)+'</strong> <small>'+escape(a.version)+'</small><p class="mono">'+escape(a.configPath)+'</p><p>'+escape(a.reason)+'</p></div></div><span class="badge '+(a.valid===false?'bad':a.status==='verified'?'good':'warn')+'">'+escape(a.valid===false?'Invalid config':a.status||'Demo')+'</span></div>').join('')+'</section>';
+  const c=state.clients;
+  const info=c?'<section class="card"><strong>modelcfg Desktop '+escape(c.version)+'</strong>'+
+    c.result.map(x=>'<p class="mono">'+escape(x.label)+' '+escape(x.version||'')+' · '+escape(x.file)+
+      (x.version&&x.version!==c.version?' · Version mismatch. Update the older installation.':'')+'</p>').join('')+
+    (!c.result.length?(c.canInstall?action('install-cli','Install CLI in ~/.local/bin'):'<p>Move modelcfg.app to Applications to install the CLI.</p>'):'')+'</section>':'';
+  return info+'<section class="card">'+state.agents.map(a=>'<div class="item detail"><div class="identity">'+agentLogo(a.id)+'<div><strong>'+escape(a.label)+'</strong> <small>'+escape(a.version)+'</small><p class="mono">'+escape(a.configPath)+'</p><p>'+escape(a.reason)+'</p></div></div><span class="badge '+(a.valid===false?'bad':a.status==='verified'?'good':'warn')+'">'+escape(a.valid===false?'Invalid config':a.status||'Demo')+'</span></div>').join('')+'</section>';
 }
 function historyView(){
   if(!history.length)return '<div class="card empty"><h2>No changes yet</h2><p>Your next change will appear here with a snapshot you can restore.</p></div>';
@@ -316,6 +322,11 @@ async function apply(){
   await render(true);toast(demo()?'Simulation updated':id?'Configuration restored':'Changes applied');
 }
 async function perform(key,el){
+  if(key==='install-cli' && desktop){
+    await api('install-cli','POST');
+    await render(true);
+    return toast('CLI installed. Include ~/.local/bin in your PATH.');
+  }
   if(key==='close')return modal.close();
   if(key==='dismiss')return sheet.close();
   if(key==='add')return editProvider('');
@@ -369,14 +380,24 @@ if(desktop){
     $('#dashboard').onclick=()=>desktop.invoke('dashboard').catch(error);
     $('#quit').onclick=()=>desktop.invoke('quit').catch(error);
   }
-  window.addEventListener('focus',()=>{
-    if(!state||busy||modal.open||sheet.open||$('#content').getAttribute('aria-busy')==='true')return;
-    if(quick||page!=='agents')render(true).catch(error);
-    else api('state').then(fresh=>{
-      if(!busy&&!modal.open&&page==='agents' && JSON.stringify(fresh)!==JSON.stringify(state))render(true).catch(error);
-    }).catch(error);
-  });
 }
+let polling=false;
+function idle(){
+  return state?.stamp && !document.hidden && !busy && !modal.open && !sheet.open &&
+    !document.activeElement?.matches('input,textarea,select') && $('#content').getAttribute('aria-busy')!=='true';
+}
+async function sync(force=false){
+  if(polling||!idle())return;
+  polling=true;
+  const before=version;
+  try {
+    const changed=force || (await api('stamp')).stamp!==state.stamp;
+    if(changed && before===version && idle())await render(true);
+  } catch(e){error(e)}
+  finally{polling=false}
+}
+window.addEventListener('focus',()=>sync(Boolean(quick||page==='diagnostics')));
+setInterval(()=>sync(),3000);
 window.addEventListener('hashchange',()=>render().catch(error));
 render().then(()=>{presets=structuredClone(state.providers);
   if(demo()&&location.hostname==='modelcfg.gavindev.com')import('/visit.js').catch(()=>{})}).catch(error);

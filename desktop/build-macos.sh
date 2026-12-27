@@ -14,7 +14,11 @@ cp target/release/modelcfg-desktop "$out/MacOS/modelcfg"
 cp "$(node -p 'process.execPath')" "$engine/bin/node"
 cp ../{package.json,core.js,server.js,LICENSE} "$engine/"
 cp -R ../src "$engine/"
-cp engine.mjs "$engine/desktop/"
+cp launcher clients.mjs engine.mjs "$engine/desktop/"
+chmod +x "$engine/desktop/launcher"
+cp ../bin/cli.js "$engine/bin/"
+mkdir -p "$engine/site"
+cp -R ../site/app "$engine/site/"
 test -s "$engine/src/vendor.js"
 node_root="$(dirname "$(node -p 'process.execPath')")/.."
 if [[ -f "$node_root/LICENSE" ]]; then
@@ -28,7 +32,7 @@ for n in 16 32 128 256 512; do
   sips -z "$((2*n))" "$((2*n))" icons/icon.png --out "$base@2x.png" >/dev/null
 done
 iconutil -c icns icons/modelcfg.iconset -o "$out/Resources/modelcfg.icns"
-version=$(node -p "require('./tauri.conf.json').version")
+version=$(node -p "require('../package.json').version")
 cat > "$out/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
@@ -38,7 +42,7 @@ cat > "$out/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>modelcfg</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleVersion</key><string>$version</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
@@ -53,4 +57,11 @@ export MODELCFG_HOME="$fixture"
 echo '{"route":"state","method":"GET"}' | "$engine/bin/node" "$engine/desktop/engine.mjs" | node -e '
   const r=JSON.parse(require("fs").readFileSync(0,"utf8"));
   if(r.status!==200||!r.body.agents.some(a=>a.id==="copilot"))process.exit(1)'
-ditto -c -k --sequesterRsrc --keepParent "$app" "dist/modelcfg-macos-$(uname -m).zip"
+"$engine/bin/node" "$engine/bin/cli.js" --version | grep -Fx "modelcfg@$version"
+stage=$(mktemp -d)
+trap 'rm -rf "$fixture" "$stage"' EXIT
+ditto "$app" "$stage/modelcfg.app"
+ln -s /Applications "$stage/Applications"
+dmg="dist/modelcfg-macos-$(uname -m).dmg"
+hdiutil create -ov -volname modelcfg -srcfolder "$stage" -format UDZO "$dmg"
+hdiutil verify "$dmg"

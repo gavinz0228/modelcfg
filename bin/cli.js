@@ -368,6 +368,7 @@ async function updateNotice() {
 }
 
 async function selfUpdate() {
+  if(installMode()==='desktop')return console.log('Update modelcfg.app to upgrade this CLI.');
   const mode = installMode();
   if (mode === 'npm') {
     const latest = await latestVersion(3000);

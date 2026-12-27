@@ -17,6 +17,20 @@ export function registerFiles(files) {
   for (const file of files) allowed.add(path.resolve(file));
 }
 
+// Cheap polling token for all registered targets, including absent files.
+export function configStamp() {
+  return hash(JSON.stringify([...allowed].map(file=>{
+    try {
+      const st=fs.lstatSync(file,{bigint:true,throwIfNoEntry:false});
+      return st?[file,String(st.ino),String(st.ctimeNs),String(st.mtimeNs),String(st.size)]:[file];
+    } catch(e) { return [file,e.code]; }
+  })));
+}
+export function checkFormat(data) {
+  if(data && Object.hasOwn(data,'schemaVersion') && data.schemaVersion!==1)
+    throw Object.assign(new Error('Unsupported modelcfg data format. Upgrade modelcfg before making changes.'),{statusCode:409});
+  return data;
+}
 function check(file) {
   if (!allowed.has(file) || file===HOME || file===path.parse(file).root) throw new Error('Unknown configuration path');
   const root = file.startsWith(HOME + path.sep) ? HOME : path.parse(file).root;
@@ -79,13 +93,19 @@ function withLock(fn) {
       try { process.kill(Number(prev.split(':')[0]),0); }
       catch (err) {
         if (err.code==='ESRCH' && fs.readFileSync(lock,'utf8')===prev) {
-          fs.unlinkSync(lock);
-          fs.linkSync(claim,lock);
+          // Only one contender may remove this particular dead owner's lock.
+          const guard=lock+'.recover-'+hash(prev);
+          fs.linkSync(claim,guard);
+          try {
+            if(fs.readFileSync(lock,'utf8')!==prev) throw conflict('write lock');
+            fs.unlinkSync(lock);
+            fs.linkSync(claim,lock);
+          } finally { fs.unlinkSync(guard); }
         }
       }
       if (fs.readFileSync(lock,'utf8')!==token) throw Object.assign(new Error('Another configuration write is running'),{statusCode:409});
     }
-    try { recover(); return fn(); }
+    try { checkFormat(readJson(STATE_FILE)); recover(); return fn(); }
     finally { if (fs.readFileSync(lock,'utf8')===token) fs.unlinkSync(lock); }
   } finally { fs.rmSync(claim,{force:true}); }
 }
@@ -164,7 +184,7 @@ function records() {
   if (!fs.existsSync(journal)) return [];
   if (fs.lstatSync(journal).isSymbolicLink()) throw new Error('Linked history directory');
   return fs.readdirSync(journal).filter(n=>n.endsWith('.json') && idRE.test(n.slice(0,-5))).sort().reverse()
-    .map(n=>JSON.parse(fs.readFileSync(path.join(journal,n),'utf8')));
+    .map(n=>checkFormat(JSON.parse(fs.readFileSync(path.join(journal,n),'utf8'))));
 }
 function save(record,status) {
   record.status=status;
@@ -201,7 +221,7 @@ export function transaction(action,fn,{dryRun=false,versions={},expectedPlan,ver
       const entries=[...plan.files.values()];
       const modified=entries.filter(e=>e.text!==e.before);
       const at=Math.max(Date.now(),dryRun?0:(records()[0]?.at||0)+1);
-      const record={id:at+'-'+randomUUID(),at,action,versions,files:modified.map(({text,...e})=>({...e,from:hash(e.before),to:hash(text)}))};
+      const record={schemaVersion:1,id:at+'-'+randomUUID(),at,action,versions,files:modified.map(({text,...e})=>({...e,from:hash(e.before),to:hash(text)}))};
       const preview=summary(record);
       const revision=hash(JSON.stringify([action,versions,entries.map(e=>[e.file,hash(e.before),hash(e.text)])]));
       if(expectedPlan && revision!==expectedPlan) throw conflict('preview');

@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+root=/Applications/modelcfg.app/Contents/Resources/engine
+unset NODE_PATH NODE_OPTIONS
+export MODELCFG_INSTALL_MODE=desktop
+exec "$root/bin/node" "$root/bin/cli.js" "$@"

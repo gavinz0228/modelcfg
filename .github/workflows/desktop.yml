@@ -1,6 +1,7 @@
 name: macOS desktop preview
 on:
   workflow_dispatch:
+  workflow_call:
   pull_request:
     paths: ['desktop/**', 'site/app/**', 'server.js', '.github/workflows/desktop.yml']
 permissions:
@@ -23,6 +24,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: modelcfg-mac-preview
-          path: desktop/dist/*.zip
+          path: desktop/dist/*.dmg
           if-no-files-found: error
           retention-days: 14

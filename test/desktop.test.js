@@ -19,9 +19,15 @@ test('desktop pipe requires preview, rejects stale revisions and restores change
   const state=await call('state');
   assert.equal(state.body.mode,'local');
   assert.ok(state.body.agents.some(a=>a.id==='qwen'));
+  assert.equal(state.body.clients.version,JSON.parse(fs.readFileSync('package.json')).version);
+  assert.equal((await call('install-cli',{})).status,400);
   const key='fixture-secret';
   const saved=await call('providers/fixture',{baseUrl:'http://127.0.0.1:9999/v1',key},'PUT');
   assert.equal(saved.status,200);
+  const old='providers/fixture?stamp='+state.body.stamp;
+  assert.notEqual((await call('stamp')).body.stamp,state.body.stamp);
+  assert.equal((await call(old,{label:'stale'},'PUT')).status,409);
+  assert.equal((await call(old,null,'DELETE')).status,409);
   assert.ok(!JSON.stringify(await call('state')).includes(key));
   const route='agents/qwen/switch',data={provider:'fixture',model:'test'};
   const file=path.join(home,'.qwen/settings.json');

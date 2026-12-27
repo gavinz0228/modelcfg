@@ -9,7 +9,7 @@ instance runs at a time.
 
 The switcher shows configured agents first. A green dot indicates that the
 local models endpoint responded when checked. Hover for details. Refresh to
-check again. The app does not poll while idle. Command-line flags, project
+check again. Visible windows check file metadata every three seconds. Command-line flags, project
 settings and already-running sessions can override the displayed defaults.
 
 ## Build on a Mac
@@ -44,3 +44,24 @@ block downloaded builds. Prefer building locally for development.
   `node tools/desktop-check.js` uses Playwright Core with Chrome and a
   simulated Tauri window API to exercise switching and restoration.
   CI launches the assembled application on a Mac with an isolated home.
+
+## Using Desktop alongside npm
+
+Diagnostics reads CLI package metadata in the app's PATH and ~/.local/bin.
+It never runs discovered commands. Finder may not see shell-only paths
+such as nvm. Compare with `command -v modelcfg` in your shell.
+With the app in /Applications and no CLI detected, Diagnostics can create
+a symlink at ~/.local/bin/modelcfg. Add ~/.local/bin to PATH if needed.
+Remove only that symlink to uninstall the shortcut. It follows upgrades
+to the app at the same path. Existing npm commands are never replaced.
+
+Both clients use the same write lock and atomic file replacements when
+pointed at the same home. Refresh before retrying a conflict. Schema 1
+accepts unversioned state and history. Upgrade older clients before using
+a newer data format, since already shipped clients lack this check.
+
+The npm release workflow builds and smoke-tests a DMG for the runner's
+architecture. Tag vX.Y.Z must match package.json. Once npm succeeds, the
+DMG and checksum are attached to that GitHub Release. PR builds only
+upload temporary artifacts. This does not provide Developer ID signing
+or notarization.

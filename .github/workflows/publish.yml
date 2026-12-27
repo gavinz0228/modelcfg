@@ -14,8 +14,12 @@ jobs:
     uses: ./.github/workflows/checks.yml
     permissions:
       contents: read
+  desktop:
+    uses: ./.github/workflows/desktop.yml
+    permissions:
+      contents: read
   publish:
-    needs: checks
+    needs: [checks, desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -28,8 +32,29 @@ jobs:
       - name: publish (skip if version already on npm)
         run: |
           V=$(node -pe "require('./package.json').version")
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "v$V"; fi
           if npm view modelcfg@$V version >/dev/null 2>&1; then
             echo "modelcfg@$V already published — nothing to do"
           else
             npm publish --provenance --access public
           fi
+  release-desktop:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: publish
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: modelcfg-mac-preview
+      - name: Attach verified Mac image to the matching release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" ||
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --verify-tag --title "modelcfg $TAG" --generate-notes ||
+            gh release view "$TAG" -R "$GITHUB_REPOSITORY"
+          sha256sum modelcfg-macos-*.dmg > modelcfg-macos.sha256
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" modelcfg-macos-*.dmg modelcfg-macos.sha256 --clobber
