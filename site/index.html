@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,7 +18,7 @@
 <meta name="twitter:title" content="modelcfg — Model switcher for coding agents">
 <meta name="twitter:description" content="Preview and change the model each coding agent uses, from your terminal or browser.">
 <meta name="twitter:image" content="https://modelcfg.gavindev.com/screenshot.png">
-<meta name="theme-color" content="#faf9f6">
+<meta name="theme-color" content="#0c0e11">
 <link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/home.css">
 <script type="application/ld+json">
@@ -44,7 +44,7 @@
   ]
 }</script>
 <script defer src="/visit.js"></script>
-<script defer src="/home.js"></script>
+<script type="module" src="/home.js"></script>
 </head>
 <body>
 <header>
@@ -52,13 +52,14 @@
   <nav aria-label="Main">
     <a href="#how">Usage</a><a href="#install">Install</a>
     <a href="https://github.com/gavinz0228/modelcfg">GitHub<span class="arrow" aria-hidden="true"></span></a>
+    <button id="theme" hidden aria-label="Toggle dark mode"></button>
   </nav>
 </header>
 <main>
   <section class="hero">
     <div>
-      <h1>Switch models across coding agents</h1>
-      <p>Choose a local or cloud model. Review the changes to each agent’s files before you save.</p>
+      <h1>Switch models<br><span>across agents.</span></h1>
+      <p>Set a local or cloud model for each coding agent. Preview the config changes and undo them from your terminal or browser.</p>
       <div id="install">
         <div id="methods" role="group" aria-label="Package manager" hidden>
           <button aria-pressed="true">npm</button><button aria-pressed="false">Homebrew</button><button aria-pressed="false">Scoop</button>
@@ -66,22 +67,32 @@
         <div class="terminal"><pre id="command">npm i -g modelcfg</pre><button id="copy" hidden>Copy</button></div>
         <span role="status"></span>
       </div>
-      <a class="primary" href="/app/">Try the web demo →</a>
-      <a class="release" href="https://github.com/gavinz0228/modelcfg/releases">Downloads</a>
+      <a class="primary" href="/app/">Open web demo →</a>
+      <a class="release" href="https://github.com/gavinz0228/modelcfg/releases">Download CLI</a>
     </div>
-    <figure>
-      <figcaption>Example changes</figcaption>
-      <div id="examples" role="group" aria-label="Example agent" hidden>
-        <button aria-pressed="true">Codex CLI</button><button aria-pressed="false">pi</button><button aria-pressed="false">OpenCode</button>
+    <figure hidden>
+      <figcaption><strong>Interactive demo</strong><button id="reset">Reset</button></figcaption>
+      <div id="patch">
+        <div id="examples" role="group" aria-label="Example agent">
+          <button data-id="codex">Codex CLI</button><button data-id="pi">pi</button><button data-id="opencode">OpenCode</button>
+        </div>
+        <svg class="traces" viewBox="0 0 100 50" preserveAspectRatio="none" fill="none" aria-hidden="true">
+          <path d="M16 0V7Q16 17 21 17H45Q50 17 50 26"/><path d="M50 0V26"/><path d="M84 0V7Q84 17 79 17H55Q50 17 50 26"/>
+          <path class="active" d="M50 26V27Q50 34 45 34H28Q24 34 24 43V50M50 27Q50 34 55 34H72Q76 34 76 43V50"/>
+        </svg>
+        <div class="selects">
+          <label>Provider<select id="provider"><option value="ollama">Ollama</option><option value="omlx">oMLX</option><option value="openai">OpenAI</option></select></label>
+          <label>Model<select id="model"></select></label>
+        </div>
       </div>
       <div id="diff" aria-live="polite">
-        <div id="file">~/.codex/config.toml</div>
-        <code id="lines"><span>- model_provider = "openai"</span><span>- model = "gpt-5"</span><span class="added">+ model_provider = "ollama"</span><span class="added">+ model = "qwen3:32b"</span></code>
-        <code id="example-command">$ modelcfg diff codex ollama/qwen3:32b</code>
+        <div id="file"></div>
+        <code id="lines"></code>
       </div>
+      <div class="demo-actions"><code id="example-command"></code><button id="apply">Apply in demo</button></div>
     </figure>
   </section>
-  <div id="agents"><strong>Works with</strong><span>pi</span><span>Codex CLI</span><span>OpenCode</span><span>Hermes</span><span>Claude Code</span><span>OpenClaw</span><span>GitHub Copilot CLI</span><span>Qwen Code</span></div>
+  <div id="agents" aria-label="Supported agents"><span data-id="pi">pi</span><span data-id="codex">Codex CLI</span><span data-id="opencode">OpenCode</span><span data-id="hermes">Hermes</span><span data-id="claude">Claude Code</span><span data-id="openclaw">OpenClaw</span><span data-id="copilot">GitHub Copilot CLI</span><span data-id="qwen">Qwen Code</span></div>
   <section id="how" class="split">
     <div>
       <h2>From the terminal</h2>
@@ -100,7 +111,7 @@
       <a href="/app/">Explore with sample data →</a>
     </div>
     <a id="ui" href="/screenshot.png" aria-label="Enlarge the modelcfg dashboard screenshot">
-      <img src="/screenshot.png" width="1440" height="960" loading="lazy" alt="modelcfg dashboard showing each agent’s provider and active model">
+      <img id="workspace-shot" src="/screenshot.png" width="1440" height="960" loading="lazy" alt="modelcfg dashboard showing each agent’s provider and active model">
     </a>
   </section>
   <section id="faq" class="split">
@@ -108,7 +119,7 @@
     <div>
       <details><summary>Which providers can I use?</summary><p>Use Ollama, LM Studio or oMLX locally, or connect to providers including OpenAI, Anthropic, DeepSeek, MiniMax and NVIDIA NIM. You can also add a compatible endpoint. Check that your agent supports the provider’s protocol.</p></details>
       <details><summary>Can I switch just one agent?</summary><p>Yes. Run <code>modelcfg pi</code> to pick a model for pi, or select one agent in the local Web UI.</p></details>
-      <details><summary>Does the demo access my files?</summary><p>No. The hosted demo is read-only and uses simulated data. Run <code>modelcfg ui</code> on your machine to work with your own configuration.</p></details>
+      <details><summary>Does the demo access my files?</summary><p>No. The demo uses sample data and keeps changes in this tab until you reload. Run <code>modelcfg ui</code> on your machine to work with your own configuration.</p></details>
       <details><summary>What does it cost?</summary><p>modelcfg is free under the MIT license. Your provider may charge for API usage.</p></details>
     </div>
   </section>

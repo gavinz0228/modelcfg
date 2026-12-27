@@ -1,7 +1,11 @@
+import {marks} from './marks.js';
 const $=s=>document.querySelector(s);
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon=(name,size=18)=>{
   const paths={
+    agents:'M3 4h18v16H3zM7 9l3 3-3 3m6 0h4',
+    providers:'M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v3',
+    diagnostics:'M2 12h5l3-8 4 16 3-8h5',
     sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0',
     down:'M6 9l6 6 6-6',
     arrow:'M4 12h16m-6-6 6 6-6 6',right:'M9 6l6 6-6 6',check:'M4 12l5 5L20 6',
@@ -26,6 +30,10 @@ const nearby=()=>entries().filter(([id,p])=>{
   catch{return false}
 });
 const labels={agents:'Agents',providers:'Providers',history:'History',diagnostics:'Diagnostics'};
+for(const a of document.querySelectorAll('nav a'))a.insertAdjacentHTML('afterbegin',icon(a.hash.slice(1),17));
+window.addEventListener('storage',e=>{
+  if(e.key==='modelcfg.theme' && ['light','dark'].includes(e.newValue))theme(e.newValue);
+});
 const demo=()=>state?.demo||state?.mode==='hosted';
 const providerName=id=>state.providers[id]?.label?.replace(' (local)','')||id;
 function theme(value){
@@ -84,17 +92,6 @@ async function models(id,force=false){
 const dot=id=>'<span class="status" data-status="'+escape(id)+'"><i class="dot"></i></span>';
 const entries=()=>Object.entries(state.providers);
 const providerChips=()=>'<div class="line section"><h3>Providers</h3><a href="#providers" class="link">Manage '+icon('right',14)+'</a></div><div class="compact">'+entries().map(([id])=>'<button data-provider="'+escape(id)+'">'+dot(id)+escape(providerName(id))+'</button>').join('')+'</div>';
-// Self-contained marks keep the local dashboard usable offline.
-const marks={
-  pi:'<path d="M2 7h2V5h16v3h-3v9h3v-3h2v5h-2v2h-4v-2h-2V8h-4v10H8v2H4v-3h3V8H4v2H2z"/>',
-  codex:'<path d="M7 4h10a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V9a5 5 0 0 1 5-5Z"/><path d="m7 9 3 3-3 3m6 0h4" stroke="var(--tile)" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
-  opencode:'<path fill-rule="evenodd" d="M3 2h18v20H3zM8 7v10h8V7z"/><path opacity=".4" d="M8 11h8v6H8z"/>',
-  hermes:'<path d="M1 5h4l4 5h6l4-5h4l-6 8H7zm4 9h5l2 3 2-3h5l-7 8zM8 4l4-2 4 2-4 5z"/>',
-  claude:Array.from({length:13},(_,i)=>'<path transform="rotate('+i*360/13+' 12 12)" d="M10.6 12 11 '+(i%3?1:2.5)+'l2.2-.4L13.4 12Z"/>').join('')+'<circle cx="12" cy="12" r="3"/>',
-  copilot:'<g fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="15" rx="6"/><path d="M8 10v4m8-4v4M12 5V2M1 11v5m22-5v5"/></g>',
-  qwen:'<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" d="m12 2 9 5v10l-9 5-9-5V7zM8 9l4-2 4 2v5l-4 2-4-2zM13 13l6 6"/>',
-  openclaw:'<path d="M9 7C6 3 4 11 5 15l2 4 3 1 2 2 2-2 3-1 2-4c1-4-1-12-4-8L13 5h-2zM5 7 1 5q-2 8 5 8l1-3L6 4zM19 7l4-2q2 8-5 8l-1-3 1-6z"/><path d="m11 7-3-5m5 5 3-5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><g fill="var(--tile)"><circle cx="9" cy="11" r="1.3"/><circle cx="15" cy="11" r="1.3"/></g>'
-};
 const agentLogo=id=>'<span class="logo" data-id="'+escape(id)+'"><svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="currentColor">'+(marks[id]||'')+'</svg></span>';
 const narrow=matchMedia('(max-width:790px)');
 const sheet=$('#sheet');
@@ -124,7 +121,7 @@ function agentView(){
     const prov=a.current?.provider?providerName(a.current.provider):a.reason||(a.status==='isolated'?'':a.status)||'';
     return '<button class="item agent" data-agent="'+a.id+'" aria-pressed="'+(a.id===target)+'"><span class="identity">'+agentLogo(a.id)+'<strong>'+escape(a.label)+'</strong></span><span class="model cut"><b class="cut" title="'+escape(m)+'">'+escape(m)+'</b><small title="'+escape(prov)+'">'+escape(prov)+'</small></span><span class="end">'+icon('right')+'</span></button>';
   }).join('');
-  return '<div class="workspace"><section class="card" aria-label="Agent models"><div class="columns" aria-hidden="true"><span>Agent</span><span>Model</span><span>Provider</span></div>'+rows+'</section><section id="switcher" class="card"><div class="switch-head"><h2 id="switch-title">Switch model</h2>'+action('dismiss','Close switcher','x','icon')+'</div><form id="switch" class="fields">'+
+  return '<div class="workspace"><section class="card" aria-label="Agent models"><div class="columns" aria-hidden="true"><span>Agent</span><span>Model</span><span>Provider</span></div>'+rows+'</section><section id="switcher" class="card"><div class="switch-head"><h2 id="switch-title">'+icon('switch',17)+'Switch model</h2>'+action('dismiss','Close switcher','x','icon')+'</div><form id="switch" class="fields">'+
     '<label>Apply to<select id="target">'+state.agents.map(a=>opt(a.id,a.label,target)).join('')+opt('all','All installed agents',target)+'</select></label>'+
     '<div class="line"><label>Provider<select id="provider" required></select></label>'+action('reload-models','Refresh models','refresh','icon')+'</div>'+
     '<div class="model-field"><label for="model">Model</label><div class="model-input"><input id="model" required list="models" placeholder="Search or type a model ID" autocomplete="off" autocapitalize="off" spellcheck="false"><datalist id="models"></datalist>'+

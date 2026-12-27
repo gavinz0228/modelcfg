@@ -17,7 +17,7 @@ try {
     const base='http://127.0.0.1:'+port;
     await landing.route('**/*',route=>{
       const file=new URL(route.request().url()).pathname.slice(1)||'index.html';
-      return ['index.html','home.css','home.js','favicon.svg','screenshot.png'].includes(file)
+      return ['index.html','home.css','home.js','favicon.svg','screenshot.png','workspace-dark.png','app/marks.js'].includes(file)
         ? route.fulfill({path:new URL('../site/'+file,import.meta.url).pathname})
         : route.fulfill({status:204});
     });
@@ -29,6 +29,18 @@ try {
       assert.ok((await landing.textContent('#example-command')).includes('diff '+name.split(' ')[0].toLowerCase()+' '));
       assert.ok(await landing.locator('#lines .added').count());
     }
+    await landing.selectOption('#provider','omlx');
+    await landing.selectOption('#model','qwen3-8b');
+    assert.match(await landing.textContent('#lines'),/qwen3-8b/);
+    await landing.click('#apply');
+    assert.ok(await landing.isDisabled('#apply'));
+    await landing.selectOption('#model','qwen4-35b');
+    assert.match(await landing.textContent('.removed'),/qwen3-8b/);
+    await landing.click('#reset');
+    assert.equal(await landing.inputValue('#provider'),'ollama');
+    await landing.click('#theme');
+    assert.equal(await landing.locator('html').getAttribute('data-theme'),'light');
+    await landing.screenshot({path:'landing-light-'+width+'.png',fullPage:true});
     for(const name of ['Homebrew','Scoop','npm']){
       await landing.getByRole('button',{name,exact:true}).click();
       await landing.click('#copy');
