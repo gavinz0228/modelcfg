@@ -73,8 +73,11 @@ async function models(id,force=false){
     if(el.dataset.status!==id)continue;
     el.className='status '+(data.error?'':'good');
     el.title=liveStatus(data);
-    if(quick)el.setAttribute('aria-label',el.dataset.status+' · '+el.title);
-    el.innerHTML='<i class="dot"></i>'+(el.closest('.compact')?'':liveStatus(data));
+    if(quick){
+      el.parentElement.title=el.title;
+      el.setAttribute('aria-label',el.title);
+    }
+    el.innerHTML='<i class="dot"></i>'+(quick||el.closest('.compact')?'':liveStatus(data));
   }
   return data;
 }
@@ -118,7 +121,7 @@ function agentView(){
   const agents=quick?[...state.agents].sort((a,b)=>Number(!!b.current)-Number(!!a.current)):state.agents;
   const rows=agents.map(a=>{
     const m=a.current?.model||'Not configured';
-    const prov=a.current?.provider?providerName(a.current.provider):a.reason||a.status||'';
+    const prov=a.current?.provider?providerName(a.current.provider):a.reason||(a.status==='isolated'?'':a.status)||'';
     return '<button class="item agent" data-agent="'+a.id+'" aria-pressed="'+(a.id===target)+'"><span class="identity">'+agentLogo(a.id)+'<strong>'+escape(a.label)+'</strong></span><span class="model cut"><b class="cut" title="'+escape(m)+'">'+escape(m)+'</b><small>'+escape(prov)+'</small></span><span class="end">'+icon('right')+'</span></button>';
   }).join('');
   return '<div class="workspace"><section class="card" aria-label="Agent models">'+rows+'</section><section id="switcher" class="card"><div class="switch-head">'+waveform+'<h2 id="switch-title">Switch model</h2>'+action('dismiss','Close switcher','x','icon')+'</div><form id="switch" class="fields">'+
@@ -216,8 +219,8 @@ async function render(refresh=false){
     history:demo()?'Session only · Reload to reset.':'Review changes or restore a previous configuration.',
     diagnostics:demo()?'Sample data · No agents are installed here.':'Installed versions and active configuration files.'})[page];
   if(quick){
-    $('#summary').textContent='Choose an agent to review a model change.';
-    $('#nearby').innerHTML=nearby().map(([id])=>'<span>'+dot(id)+escape(providerName(id))+'</span>').join('');
+    $('#summary').textContent='Select an agent to switch models.';
+    $('#nearby').innerHTML=nearby().map(([id])=>'<span>'+dot(id)+'<b class="cut">'+escape(providerName(id))+'</b></span>').join('');
   }
   $('#actions').innerHTML=action('refresh','Refresh','refresh','icon')+
     (page==='providers'?action('add','Add provider','plus','primary'):page==='agents'?action('all','Switch all','switch'):page==='history'&&!demo()?action('original','Restore original','history'):'');
@@ -360,7 +363,6 @@ if(desktop){
     document.documentElement.classList.add('quick');
     $('nav').remove();
     $('.brand').removeAttribute('href');
-    $('#mode').removeAttribute('title');
     $('.tools').insertAdjacentHTML('beforeend','<button id="quit" title="Quit modelcfg" aria-label="Quit modelcfg" class="icon"><svg viewBox="0 0 24 24" height="18" width="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9M6 6a9 9 0 1 0 12 0"/></svg></button>');
     $('header').insertAdjacentHTML('afterend','<div id="nearby" aria-label="Local model services"></div>');
     document.body.insertAdjacentHTML('beforeend','<footer><button id="dashboard">Open dashboard '+icon('arrow')+'</button></footer>');

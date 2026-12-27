@@ -165,8 +165,7 @@ fn main() {
             let exit = MenuItem::with_id(app, "quit", "Quit modelcfg", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &exit])?;
             TrayIconBuilder::new()
-                .icon(tray_image())
-                .icon_as_template(true)
+                .icon_templated(tray_image())
                 .tooltip("modelcfg")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
@@ -188,7 +187,7 @@ fn main() {
                             if w.is_visible().unwrap_or(false) {
                                 let _ = w.hide();
                             } else {
-                                let _ = w.move_window_constrained(Position::TrayCenter);
+                                let _ = w.move_window_constrained(Position::TrayBottomCenter);
                                 let _ = w.show();
                                 let _ = w.set_focus();
                             }
