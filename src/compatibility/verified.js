@@ -1,5 +1,13 @@
 // Exact versions with recorded upstream compatibility checks, published by CI.
 export const verified = {
+  "copilot": [
+    "1.0.129",
+    "1.0.128"
+  ],
+  "qwen": [
+    "0.32.0",
+    "0.31.1"
+  ],
   "pi": [
     "1.12.0",
     "1.11.0"

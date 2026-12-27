@@ -15,6 +15,9 @@ const openVariants=['opencode.json','opencode.jsonc'].map(f=>path.join(openDir,f
 const clawVariants=[p('.openclaw/openclaw.json'),p('.clawdbot/clawdbot.json')];
 const first=files=>files.find(f=>fs.existsSync(f))||files[0];
 export const paths={
+  copilot:[path.join(fromEnv('COPILOT_HOME','.copilot'),'settings.json'),
+    env.COPILOT_PROVIDERS_CONFIG?path.resolve(env.COPILOT_PROVIDERS_CONFIG):path.join(fromEnv('COPILOT_HOME','.copilot'),'providers.json')],
+  qwen:[p('.qwen/settings.json')],
   pi:['settings.json','models.json','models-store.json','auth.json'].map(f=>path.join(pi,f)),
   codex:[path.join(fromEnv('CODEX_HOME','.codex'),'config.toml')],
   opencode:[env.OPENCODE_CONFIG?path.resolve(env.OPENCODE_CONFIG):first(openVariants)],

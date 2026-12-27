@@ -27,7 +27,8 @@ try {
     await page.goto('http://127.0.0.1:'+port+'/');
     await page.waitForSelector('.agent');
     await page.waitForFunction(()=>document.querySelector('#health')?.textContent && !document.querySelector('#health').textContent.includes('Checking'));
-    assert.equal(await page.locator('.agent').count(),6);
+    assert.equal(await page.locator('.agent').count(),Object.keys((await import('../core.js')).adapters).length);
+    for(const id of ['copilot','qwen'])assert.equal(await page.locator('[data-agent='+id+']').count(),1);
     await fit();
     await page.screenshot({path:'agents-'+width+'.png',fullPage:true,animations:'disabled'});
     await page.click('#theme');

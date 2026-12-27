@@ -31,6 +31,8 @@ const AGENTS = [
   ['opencode', 'OpenCode', '~/.config/opencode/opencode.json'],
   ['hermes', 'Hermes', '~/.hermes/config.yaml + auth.json'],
   ['claude', 'Claude Code', '~/.claude/settings.json'],
+  ['copilot', 'GitHub Copilot CLI', '~/.copilot/settings.json + providers.json'],
+  ['qwen', 'Qwen Code', '~/.qwen/settings.json'],
   ['openclaw', 'OpenClaw', '~/.clawdbot/clawdbot.json'],
 ];
 
@@ -40,6 +42,8 @@ const DEMO_AGENT_STATE = {
   opencode: { provider: 'deepseek', model: 'deepseek-chat' },
   hermes: { provider: 'omlx', model: 'Qwen4-35B-A3B-oQ4e-mtp' },
   claude: { provider: 'anthropic', model: 'claude-sonnet-4-5' },
+  copilot: { provider: 'openai', model: 'gpt-5' },
+  qwen: { provider: 'omlx', model: 'Qwen4-35B-A3B-oQ4e-mtp' },
   openclaw: { provider: 'ollama', model: 'qwen3:32b' },
 };
 

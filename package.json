@@ -1,7 +1,7 @@
 {
   "name": "modelcfg",
-  "version": "0.2.0",
-  "description": "Switch the LLM provider/model for all your coding agents (pi, Codex CLI, OpenCode, Hermes, Claude Code, OpenClaw) — local + cloud, zero dependencies",
+  "version": "0.3.0",
+  "description": "Switch the LLM provider/model for all your coding agents (pi, Codex CLI, OpenCode, Hermes, Claude Code, OpenClaw, GitHub Copilot CLI, Qwen Code) — local + cloud, zero dependencies",
   "type": "module",
   "bin": {
     "modelcfg": "./bin/cli.js"
@@ -33,6 +33,8 @@
     "opencode",
     "hermes",
     "openclaw",
+    "copilot",
+    "qwen-code",
     "agent"
   ],
   "engines": {

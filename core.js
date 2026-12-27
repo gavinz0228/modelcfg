@@ -1,3 +1,5 @@
+import copilot from './src/adapters/copilot.js';
+import qwen from './src/adapters/qwen.js';
 import pi from './src/adapters/pi.js';
 import codex from './src/adapters/codex.js';
 import claude from './src/adapters/claude.js';
@@ -12,7 +14,7 @@ export * from './src/providers/index.js';
 export * from './src/adapters/formats.js';
 export {HOME,STATE_DIR,STATE_FILE,readJson,p,history,restore,restoreAll,backups} from './src/safety/transaction.js';
 
-const definitions={pi,codex,opencode,hermes,claude,openclaw};
+const definitions={pi,codex,opencode,hermes,claude,openclaw,copilot,qwen};
 export const adapters=Object.fromEntries(Object.entries(definitions).map(([id,adapter])=>[id,{
   ...adapter,
   detect:fresh=>detect(id,fresh),

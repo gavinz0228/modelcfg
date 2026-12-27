@@ -142,7 +142,19 @@ uses simulated providers and never asks for credentials.
 | OpenCode | JSON or JSONC in `~/.config/opencode`, with v1 `provider.*` or v2 `providers.*` |
 | Hermes | `~/.hermes/config.yaml` (`model` block) + `auth.json` credential pool |
 | Claude Code | `~/.claude/settings.json` (`model`; third-party via `ANTHROPIC_BASE_URL` with `/v1` stripped + `ANTHROPIC_MODEL`) |
+| GitHub Copilot CLI | `~/.copilot/settings.json` and `providers.json` (respects `COPILOT_HOME` and `COPILOT_PROVIDERS_CONFIG`) |
+| Qwen Code | `~/.qwen/settings.json` (model, protocol and provider-specific environment key) |
 | OpenClaw | Path reported by `openclaw config file` (`agents.defaults.model.primary` + `models.providers`) |
+
+Use `modelcfg copilot omlx/qwen4 --dry-run` or `modelcfg qwen ollama/qwen3`.
+Aliases are `copilot-cli` and `qwen-code`. Restart the CLI after switching.
+Session flags, environment settings and project overrides can take precedence.
+These adapters configure API endpoints, not Copilot subscriptions or Qwen account logins.
+Copilot uses a `modelcfg-` provider namespace. Qwen uses a dedicated
+`MODELCFG_QWEN_…` variable in user settings to avoid sharing a global API key.
+When provided, API keys are copied as plaintext to these private configuration
+files. Keep them and backups private. Existing conflicting routes are rejected.
+Use a new provider ID when changing an endpoint with previously saved routes.
 
 ## Snapshot and recovery behavior
 

@@ -56,6 +56,8 @@ button.item:hover:not(:disabled){background:var(--hover);border-color:var(--line
 .logo[data-id=codex]{color:#2564cf;--tile:#e3efff}
 .logo[data-id=opencode]{color:#354854;--tile:#e7edf3}
 .logo[data-id=hermes]{color:#9b6312;--tile:#fcf0d5}
+.logo[data-id=copilot]{color:#353856;--tile:#e4e7f5}
+.logo[data-id=qwen]{color:#663dd3;--tile:#efe8ff}
 .logo[data-id=openclaw]{color:#cd3450;--tile:#fbe4e9}
 strong,.item b{font-weight:600;font-size:15px;letter-spacing:-.2px}
 .cut,.identity strong,.agent small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:block;max-width:100%;min-width:0}
