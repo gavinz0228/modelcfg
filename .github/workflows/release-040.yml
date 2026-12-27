@@ -1,0 +1,49 @@
+name: Publish modelcfg v0.4.0
+on:
+  push:
+    branches: [release/v0.4.0]
+permissions:
+  contents: write
+  actions: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: gavinz0228/modelcfg
+      COMMIT: bb1ac09c679d2b238292bb82400db54c1bd36060
+      TAG: v0.4.0
+    steps:
+      - name: Tag the version commit on main and start the existing publishers
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "$REPO"
+          test "$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)" = "$COMMIT"
+          gh api -X POST "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$COMMIT" --silent
+          test "$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$COMMIT"
+          gh workflow run publish.yml -R "$REPO" --ref "$TAG"
+          gh workflow run build-win.yml -R "$REPO" --ref "$TAG"
+  packages:
+    needs: release
+    permissions:
+      contents: read
+      actions: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: gavinz0228/modelcfg
+    steps:
+      - name: Wait for the npm tarball and Windows archive before updating manifests
+        run: |
+          set -euo pipefail
+          for i in {1..150}; do
+            if curl -fsI https://registry.npmjs.org/modelcfg/-/modelcfg-0.4.0.tgz >/dev/null &&
+               gh release view v0.4.0 -R "$REPO" --json assets --jq '.assets[].name' | grep -Fxq modelcfg-0.4.0.zip; then
+              gh workflow run update-distro.yml -R "$REPO" --ref v0.4.0
+              exit 0
+            fi
+            sleep 20
+          done
+          exit 1
