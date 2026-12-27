@@ -1,7 +1,7 @@
 # modelcfg
 
 > Switch the LLM provider and model for every coding agent — pi, Codex CLI,
-> OpenCode, Hermes, Claude Code, and OpenClaw — across local runtimes (Ollama,
+> OpenCode, Hermes, Claude Code, OpenClaw, GitHub Copilot CLI, and Qwen Code — across local runtimes (Ollama,
 > LM Studio, omlx) and cloud APIs (Anthropic, OpenAI, DeepSeek, MiniMax,
 > NVIDIA NIM, OpenAI Codex). Zero-dependency Node.js CLI + local Web UI. MIT.
 
@@ -37,6 +37,8 @@ first modification, and journals changes for recovery.
 | OpenCode | `opencode` | `open-code` | `~/.config/opencode/opencode.json` | JSON (`model` as `<provider>/<model>`, `provider.<id>` for custom/keyed providers) |
 | Hermes | `hermes` | — | `~/.hermes/config.yaml`, `~/.hermes/auth.json` | YAML (`model.default`, `model.provider`) + JSON (`credential_pool`) |
 | Claude Code | `claude` | `cc`, `claude-code` | `~/.claude/settings.json` | JSON (`model`; third-party routing via `env.ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL`, `ANTHROPIC_AUTH_TOKEN`) |
+| GitHub Copilot CLI | `copilot` | `copilot-cli` | `~/.copilot/settings.json` + `providers.json` | JSON |
+| Qwen Code | `qwen` | `qwen-code` | `~/.qwen/settings.json` | JSON |
 | OpenClaw | `openclaw` | `claw` | `~/.clawdbot/clawdbot.json` | JSON (`agents.defaults.model.primary`, `models.providers.<id>`) |
 
 ## Built-in provider presets

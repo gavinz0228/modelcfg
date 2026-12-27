@@ -209,6 +209,8 @@ const AGENT_ALIASES = {
   'claude-code': 'claude',
   'codex-cli': 'codex',
   'open-code': 'opencode',
+  'copilot-cli': 'copilot',
+  'qwen-code': 'qwen',
   claw: 'openclaw',
 };
 
@@ -459,7 +461,7 @@ ${c('bold', 'State & Backups')}
 
 ${c('bold', 'Flags')}  --json (machine-readable output for ls, providers, keys, models, backups, test)
 ${c('bold', 'Agents')} ${Object.keys(adapters).join(', ')}
-${c('dim', 'aliases: cc/claude-code, codex-cli, open-code, claw · compat: use, use-all, undo, list, ps')}
+${c('dim', 'aliases: cc/claude-code, codex-cli, open-code, claw, copilot-cli, qwen-code · compat: use, use-all, undo, list, ps')}
 `;
 
 const VERBS = new Set([

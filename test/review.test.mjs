@@ -20,7 +20,7 @@ const base = fs.mkdtempSync(path.join(os.tmpdir(), 'modelcfg-review-'));
 const oldHome = process.env.MODELCFG_HOME;
 process.env.MODELCFG_HOME = path.join(base, 'server');
 const { startServer } = await import(pathToFileURL(path.join(root, 'server.js')));
-const { updateCodexToml, PRESETS, updateHermesYaml } = await import(pathToFileURL(path.join(root, 'core.js')));
+const { updateCodexToml, PRESETS, updateHermesYaml, adapters } = await import(pathToFileURL(path.join(root, 'core.js')));
 // The CLI runs in a synchronous subprocess. Keep its mock endpoint on a separate thread.
 const worker = new Worker(new URL("data:text/javascript,"+encodeURIComponent(`
 import http from 'node:http';
@@ -88,7 +88,7 @@ test('03 | Restore undoes first-time agent setup in a clean home', () => {
   const {cli,file}=fixture();
   cli('all','deepseek/example');
   const active=()=>JSON.parse(cli('ls','--json')).filter(a=>a.current).map(a=>a.id);
-  assert.equal(active().length,6);
+  assert.deepEqual(active().sort(),Object.keys(adapters).sort());
   cli('restore');
   assert.deepEqual(active(),[]);
   assert.equal(fs.existsSync(file('.pi/agent/settings.json')),false);

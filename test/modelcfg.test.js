@@ -269,7 +269,7 @@ test('HTTP server API, key masking, switch all, test, restore, and path traversa
       body: JSON.stringify({ provider: 'mock', model: 'Qwen4-35B-A3B-oQ4e-mtp' }),
     }).then(r => r.json());
     assert.equal(swAll.ok, true);
-    assert.equal(swAll.results.length, 6);
+    assert.equal(swAll.results.length, Object.keys(core.adapters).length);
 
     // Live test endpoint
     const testRes = await fetch(`${base}/api/test`, {
@@ -312,10 +312,10 @@ test('CLI subprocess handles --version, add, key, all fuzzy match, test --json, 
     const keys = JSON.parse((await runCli('keys', '--json')).stdout);
     assert.equal(keys['cli-mock'].hasKey, true);
 
-    // Fuzzy model match across all 6 agents
+    // Fuzzy model match across all agents
     await runCli('all', 'cli-mock/qwen4');
     const ls = JSON.parse((await runCli('ls', '--json')).stdout);
-    assert.equal(ls.length, 6);
+    assert.equal(ls.length, Object.keys(core.adapters).length);
     for (const a of ls) {
       assert.equal(a.current.model, 'Qwen4-35B-A3B-oQ4e-mtp');
     }
@@ -355,7 +355,7 @@ test('hosted demo worker is pure simulated read-only data with no KV, no key han
     const state = await stateRes.json();
     assert.equal(state.mode, 'hosted');
     assert.equal(state.demo, true);
-    assert.ok(state.agents.length === 6);
+    assert.ok(state.agents.length === Object.keys(core.adapters).length);
     for (const prov of Object.values(state.providers)) {
       assert.equal(prov.hasKey, false);
       assert.equal(prov.keyMask, '');
