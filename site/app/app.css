@@ -253,3 +253,9 @@ dialog[open],.toast:not([hidden]){animation:appear .16s ease-out}
 .quick #sheet,.quick #modal{max-height:97vh}
 .quick .fields{gap:12px;padding:16px}
 .quick .switch-head{padding:15px 18px}
+.update-box{margin:18px 0;padding:18px}
+.update-box p{color:var(--muted);margin:10px 0 16px}
+.update-box label{display:flex;align-items:center;gap:7px}
+.update-box input{width:16px;height:16px;accent-color:var(--accent)}
+.update-box .line{flex-wrap:wrap;justify-content:space-between;gap:10px}
+.update-box[hidden],.tools button[hidden]{display:none}

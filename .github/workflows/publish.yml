@@ -16,6 +16,9 @@ jobs:
       contents: read
   desktop:
     uses: ./.github/workflows/desktop.yml
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     permissions:
       contents: read
   publish:
@@ -58,3 +61,9 @@ jobs:
             gh release view "$TAG" -R "$GITHUB_REPOSITORY"
           sha256sum modelcfg-macos-*.dmg > modelcfg-macos.sha256
           gh release upload "$TAG" -R "$GITHUB_REPOSITORY" modelcfg-macos-*.dmg modelcfg-macos.sha256 --clobber
+          if [[ -f latest.json ]]; then
+            gh release upload "$TAG" -R "$GITHUB_REPOSITORY" modelcfg-*.app.tar.gz --clobber
+            gh release upload "$TAG" -R "$GITHUB_REPOSITORY" latest.json --clobber
+          else
+            echo "::warning::DMG only. Configure MODELCFG_UPDATE_PUBLIC_KEY before distributing auto-updating builds."
+          fi

@@ -31,8 +31,7 @@ block downloaded builds. Prefer building locally for development.
 ## Safety and testing
 
 - The app shares configuration, credentials and snapshots with the CLI.
-  Credentials use the CLI’s existing local file storage. No Keychain migration
-  or automatic application update is included.
+  Credentials use the CLI’s existing local file storage. No Keychain migration is included.
 - Launching from Finder may omit shell-only environment overrides. Review
   the paths in Diagnostics before applying changes. A terminal launch of
   the executable inherits the terminal environment.
@@ -65,3 +64,34 @@ architecture. Tag vX.Y.Z must match package.json. Once npm succeeds, the
 DMG and checksum are attached to that GitHub Release. PR builds only
 upload temporary artifacts. This does not provide Developer ID signing
 or notarization.
+
+## Desktop updates
+
+Right-click the menu bar icon and choose **Check for Updates…**. The dashboard
+checks on launch and every 24 hours while running. These checks contact
+GitHub even with anonymous usage reporting disabled. Previews without a
+public key only read release metadata. Install the first build with the
+pinned key manually in /Applications/modelcfg.app.
+
+Signed builds use the stable latest.json release feed. Select **Install and
+restart** or opt into automatic installation. Automatic mode downloads in
+the background and waits for both windows to close and the engine to be
+idle. The update replaces the application bundle including its embedded
+CLI. It leaves the separate npm installation and user data alone.
+
+### One-time maintainer setup
+
+From a trusted checkout on a Mac with npm and GitHub CLI signed in as a
+repository administrator, run `bash desktop/setup-signing.sh` before
+tagging the first update-enabled release. Back up ~/.tauri/modelcfg
+securely. Losing this key requires manual reinstallation to trust a new key.
+Keep signing material out of chat, logs and git. The script sets the
+MODELCFG_UPDATE_PUBLIC_KEY Actions variable and TAURI_SIGNING_PRIVATE_KEY
+and TAURI_SIGNING_PRIVATE_KEY_PASSWORD Actions secrets. If setup is interrupted,
+finish setting missing values from the saved files instead of regenerating.
+
+Only tagged releases use the private key. PR tests use ephemeral keys.
+The updater validates signatures and the signed version. This signature
+is independent of Apple Developer ID signing and notarization. Before
+rolling out, test the previous signed app against the next signed release
+on a Mac, including both manual restart and idle auto-install.

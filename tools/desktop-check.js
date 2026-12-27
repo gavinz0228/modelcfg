@@ -33,6 +33,9 @@ try{
     page.on('pageerror',e=>errors.push(e.message));
     page.on('request',r=>{if(r.url().includes('/api/'))errors.push('Unexpected HTTP request')});
     await page.exposeFunction('invoke',async(command,args)=>{
+      if(command==='check_update')return {version:'1.2.3'};
+      if(command==='download_update'){native.push('download');return}
+      if(command==='install_update'){native.push(args.automatic?'auto':'manual');return false}
       if(command!=='engine'){native.push(command);return}
       const {request}=args;
       if(request.route.startsWith('models/'))return {status:200,body:{models:['qwen4-35b','qwen3:32b'],error:request.route.includes('lmstudio')?'Offline':null}};
@@ -78,10 +81,16 @@ try{
       await page.waitForSelector('[data-provider=external]',{timeout:10000});
       await page.click('nav a[href="#diagnostics"]');
       await page.getByText(/modelcfg Desktop/).waitFor();
+      await page.getByText('Update available',{exact:true}).click();
+      await page.getByText('Install and restart',{exact:true}).click();
+      await page.getByText(/Finish editing/).waitFor();
+      await page.locator('.update-box input').check();
+      await page.waitForFunction(()=>!document.querySelector('.update-box .primary').disabled);
+      await page.locator('.update-box input').uncheck();
     }
     await page.close();
   }
-  assert.deepEqual(native,['dashboard','quit']);
+  assert.deepEqual(native,['dashboard','quit','download','manual','auto']);
   assert.deepEqual(errors,[]);
 }finally{
   await browser.close();

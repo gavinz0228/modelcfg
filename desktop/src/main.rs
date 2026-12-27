@@ -1,3 +1,4 @@
+mod updates;
 use serde_json::Value;
 use std::{path::PathBuf, process::Stdio, time::Duration};
 use tauri::{
@@ -131,9 +132,18 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             dashboard(app.clone())
         }))
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(Mutex::new(updates::Pending::default()))
         .plugin(tauri_plugin_positioner::init())
         .manage(Mutex::new(None::<Engine>))
-        .invoke_handler(tauri::generate_handler![engine, dashboard, quit])
+        .invoke_handler(tauri::generate_handler![
+            engine,
+            dashboard,
+            quit,
+            updates::check_update,
+            updates::download_update,
+            updates::install_update
+        ])
         .setup(|app| {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let window = |label| {
@@ -162,8 +172,10 @@ fn main() {
                 .initialization_script("window.__MODELCFG_QUICK__=true;")
                 .build()?;
             let open = MenuItem::with_id(app, "dashboard", "Open modelcfg", true, None::<&str>)?;
+            let check =
+                MenuItem::with_id(app, "updates", "Check for Updates…", true, None::<&str>)?;
             let exit = MenuItem::with_id(app, "quit", "Quit modelcfg", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &exit])?;
+            let menu = Menu::with_items(app, &[&open, &check, &exit])?;
             TrayIconBuilder::new()
                 .icon_templated(tray_image())
                 .tooltip("modelcfg")
@@ -171,6 +183,12 @@ fn main() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "dashboard" => dashboard(app.clone()),
+                    "updates" => {
+                        dashboard(app.clone());
+                        if let Some(w) = app.get_webview_window("main") {
+                            let _ = w.eval("window.dispatchEvent(new Event('check-updates'))");
+                        }
+                    }
                     "quit" => app.exit(0),
                     _ => {}
                 })
@@ -201,6 +219,9 @@ fn main() {
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 let _ = w.hide();
+                if let Some(main) = w.get_webview_window("main") {
+                    let _ = main.eval("window.dispatchEvent(new Event('update-idle'))");
+                }
             }
             WindowEvent::Focused(false) if w.label() == "quick" => {
                 let _ = w.hide();

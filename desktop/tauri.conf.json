@@ -3,6 +3,7 @@
   "productName": "modelcfg",
   "version": "../package.json",
   "identifier": "com.gavindev.modelcfg",
+  "plugins": {"updater":{"pubkey":"","requireSignedVersion":true,"endpoints":["https://github.com/gavinz0228/modelcfg/releases/latest/download/latest.json"]}},
   "build": { "frontendDist": "../site/app" },
   "app": {
     "withGlobalTauri": true,

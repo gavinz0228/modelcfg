@@ -396,6 +396,7 @@ async function sync(force=false){
   } catch(e){error(e)}
   finally{polling=false}
 }
+if(desktop)import("./updates.js").then(({setupUpdates})=>setupUpdates(desktop,quick,()=>busy||modal.open||sheet.open));
 window.addEventListener('focus',()=>sync(Boolean(quick||page==='diagnostics')));
 setInterval(()=>sync(),3000);
 window.addEventListener('hashchange',()=>render().catch(error));
