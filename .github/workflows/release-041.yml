@@ -1,0 +1,26 @@
+name: Publish modelcfg v0.4.1
+on:
+  push:
+    branches: [release/v0.4.1]
+permissions:
+  contents: write
+  actions: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: gavinz0228/modelcfg
+      COMMIT: f02f77534e654bacbd2577a33f48dce03cb7cb73
+      TAG: v0.4.1
+    steps:
+      - name: Tag the version commit on main and start the existing publishers
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "$REPO"
+          test "$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)" = "$COMMIT"
+          gh api -X POST "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$COMMIT" --silent
+          test "$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq .object.sha)" = "$COMMIT"
+          gh workflow run publish.yml -R "$REPO" --ref "$TAG"
+          gh workflow run build-win.yml -R "$REPO" --ref "$TAG"
