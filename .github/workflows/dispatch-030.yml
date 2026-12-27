@@ -1,0 +1,26 @@
+name: Dispatch modelcfg 0.3.0 publishers
+on:
+  push:
+    branches: [release/dispatch-0.3.0]
+permissions:
+  actions: write
+  contents: write
+jobs:
+  dispatch:
+    if: github.repository == 'gavinz0228/modelcfg' && github.event.created
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Tag the reviewed release and start publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: 1610e6dc878b387d8e9974bff5bd6a51b911bdfb
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo/git/ref/heads/main" --jq '.object.sha')" = "$TARGET"
+          test "$(gh api "$repo/contents/package.json?ref=$TARGET" --jq .content | base64 -d | jq -r .version)" = '0.3.0'
+          gh api --method POST "$repo/git/refs" -f ref=refs/tags/v0.3.0 -f sha="$TARGET" --silent
+          for flow in publish.yml build-win.yml update-distro.yml; do
+            gh workflow run "$flow" --repo "$GITHUB_REPOSITORY" --ref v0.3.0
+          done
