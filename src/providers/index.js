@@ -1,4 +1,4 @@
-import {HOME,p,STATE_FILE,STATE_DIR,registerFiles,readJson,writeJson,transaction} from '../safety/transaction.js';
+import {configStamp,checkFormat,HOME,p,STATE_FILE,STATE_DIR,registerFiles,readJson,writeJson,transaction} from '../safety/transaction.js';
 import {clearCredentials} from '../safety/credentials.js';
 const legacy=p('.llm-switcher/state.json');
 registerFiles([legacy]);
@@ -54,6 +54,7 @@ function isPreset(pid) {
 
 function load() {
   const data=readJson(STATE_FILE) ?? readJson(legacy) ?? {providers:{},deletedPresets:[]};
+  checkFormat(data);
   const bad=()=>{throw new Error('Invalid provider state. Original file preserved.');};
   if(!data.providers || Array.isArray(data.providers) || typeof data.providers!=='object') bad();
   if(data.deletedPresets===undefined) data.deletedPresets=[];
@@ -76,10 +77,13 @@ function reloadState() {
   Object.assign(state,next);
   return state;
 }
-function mutate(id,fn) {
+function mutate(id,fn,stamp) {
   try {
     return transaction('provider',()=>{
+      if(stamp!==undefined && stamp!==configStamp())
+        throw Object.assign(new Error('Configuration changed. Refresh and review your edits.'),{statusCode:409});
       reloadState();
+      state.schemaVersion=1;
       const prev=state.providers[id];
       const result=fn();
       const next=state.providers[id];
@@ -89,16 +93,16 @@ function mutate(id,fn) {
     }).result;
   } catch(e) { reloadState(); throw e; }
 }
-function setProvider(id,fields={}) {
+function setProvider(id,fields={},stamp) {
   id=sanitizeId(id);
   if(Object.hasOwn(Object.prototype,id)) throw new Error('Reserved provider id');
-  return mutate(id,()=>setEntry(id,fields));
+  return mutate(id,()=>setEntry(id,fields),stamp);
 }
-function deleteProvider(id) {
+function deleteProvider(id,stamp) {
   if(Object.hasOwn(Object.prototype,id))return false;
-  return mutate(id,()=>removeEntry(id));
+  return mutate(id,()=>removeEntry(id),stamp);
 }
-function resetPreset(id) {return mutate(id,()=>resetEntry(id));}
+function resetPreset(id,stamp) {return mutate(id,()=>resetEntry(id),stamp);}
 function publicProviders() {
   const out = {};
   for (const [pid, prov] of Object.entries(state.providers)) {

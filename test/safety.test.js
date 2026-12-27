@@ -109,3 +109,17 @@ test('broken backups prevent modification before committing a batch',()=>{
   assert.equal(readText(codex),null);
   assert.equal(readText(claude),'{}');
 });
+test('legacy state upgrades on write and future formats block all writes',()=>{
+  seed(core.STATE_FILE,'{"providers":{},"custom":true}');
+  core.setProvider('local',{baseUrl:'http://localhost:9999'});
+  const data=core.readJson(core.STATE_FILE);
+  assert.equal(data.schemaVersion,1);
+  assert.equal(data.custom,true);
+  const future=JSON.stringify({...data,schemaVersion:2});
+  seed(core.STATE_FILE,future);
+  assert.throws(()=>core.deleteProvider('local'),/Unsupported modelcfg/);
+  assert.throws(()=>restore(),/Unsupported modelcfg/);
+  assert.throws(()=>transaction('switch',()=>stage(claude,'{}',[])),/Unsupported modelcfg/);
+  assert.equal(readText(claude),null);
+  assert.equal(readText(core.STATE_FILE),future);
+});

@@ -114,6 +114,12 @@ snapshot. Model discovery can contact your selected endpoint.
 - **Isolated** mode redirects all paths into `MODELCFG_HOME` and skips native
   tool detection for test fixtures. Point it only at a disposable directory.
 
+## macOS desktop preview
+
+[Build the menu bar app](desktop/README.md) to switch models, preview
+configuration changes and open the full dashboard without a browser.
+This preview is separate from the CLI packages.
+
 ## Web UI
 
 Run `modelcfg ui --open`. Choose an agent or **Switch all**, pick a provider,

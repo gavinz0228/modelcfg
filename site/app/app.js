@@ -1,7 +1,11 @@
+import {marks} from './marks.js';
 const $=s=>document.querySelector(s);
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon=(name,size=18)=>{
   const paths={
+    agents:'M3 4h18v16H3zM7 9l3 3-3 3m6 0h4',
+    providers:'M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v3',
+    diagnostics:'M2 12h5l3-8 4 16 3-8h5',
     sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5M16.5 12a4.5 4.5 0 1 1-9 0 4.5 4.5 0 0 1 9 0',
     down:'M6 9l6 6 6-6',
     arrow:'M4 12h16m-6-6 6 6-6 6',right:'M9 6l6 6-6 6',check:'M4 12l5 5L20 6',
@@ -15,11 +19,21 @@ const icon=(name,size=18)=>{
 };
 const action=(key,title,img,cls='')=>'<button type="button" class="'+cls+'" data-act="'+key+'" title="'+title+'" aria-label="'+title+'">'+(img?icon(img):'')+(cls==='icon'?'':'<span>'+title+'</span>')+'</button>';
 const opt=(id,name,selected)=>'<option value="'+escape(id)+'" '+(id===selected?'selected':'')+'>'+escape(name)+'</option>';
-const waveform='<svg aria-hidden="true" viewBox="0 0 220 100" preserveAspectRatio="none" fill="none">'+Array.from({length:23},(_,i)=>'<path stroke="#a5f4c9" stroke-opacity="'+(.13+i*.013)+'" stroke-width=".95" d="M0 104 C70 '+(105-i*5)+' 98 '+(-55+i*9)+' 228 '+(42-i*3)+'"/>').join('')+'</svg>';
 const modal=$('#modal'), panel=$('#panel');
 let state,page,target,version=0,selection=0,preview,editing,history=[],demoHistory=[],busy=false,toastTimer;
 let cache=new Map();
+const desktop=window.__TAURI__?.core;
+const quick=Boolean(desktop && window.__MODELCFG_QUICK__);
+const nearby=()=>entries().filter(([id,p])=>{
+  if(!['omlx','ollama','lmstudio'].includes(id))return false;
+  try{return ['localhost','127.0.0.1','[::1]'].includes(new URL(p.baseUrl).hostname)}
+  catch{return false}
+});
 const labels={agents:'Agents',providers:'Providers',history:'History',diagnostics:'Diagnostics'};
+for(const a of document.querySelectorAll('nav a'))a.insertAdjacentHTML('afterbegin',icon(a.hash.slice(1),17));
+window.addEventListener('storage',e=>{
+  if(e.key==='modelcfg.theme' && ['light','dark'].includes(e.newValue))theme(e.newValue);
+});
 const demo=()=>state?.demo||state?.mode==='hosted';
 const providerName=id=>state.providers[id]?.label?.replace(' (local)','')||id;
 function theme(value){
@@ -38,7 +52,14 @@ function error(e){
   box.hidden=false;box.textContent=e.message||String(e);
 }
 async function api(url,method='GET',data){
+  if(state?.stamp && url.startsWith('providers/') && method!=='GET')url+='?stamp='+state.stamp;
   if(demo() && method!=='GET')throw Error('Demo is read-only');
+  if(desktop){
+    const {status,body}=await desktop.invoke('engine',{request:{route:url,method,data}})
+      .catch(reason=>{throw Error(String(reason))});
+    if(status>=400)throw Error(body.error||'Request failed');
+    return body;
+  }
   const res=await fetch('/api/'+url,{method,headers:data?{'content-type':'application/json'}:{},body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(45000)});
   const result=await res.json();
   if(!res.ok)throw Error(result.error||'HTTP '+res.status);
@@ -60,24 +81,17 @@ async function models(id,force=false){
     if(el.dataset.status!==id)continue;
     el.className='status '+(data.error?'':'good');
     el.title=liveStatus(data);
-    el.innerHTML='<i class="dot"></i>'+(el.closest('.compact')?'':liveStatus(data));
+    if(quick){
+      el.parentElement.title=el.title;
+      el.setAttribute('aria-label',el.title);
+    }
+    el.innerHTML='<i class="dot"></i>'+(quick||el.closest('.compact')?'':liveStatus(data));
   }
   return data;
 }
 const dot=id=>'<span class="status" data-status="'+escape(id)+'"><i class="dot"></i></span>';
 const entries=()=>Object.entries(state.providers);
 const providerChips=()=>'<div class="line section"><h3>Providers</h3><a href="#providers" class="link">Manage '+icon('right',14)+'</a></div><div class="compact">'+entries().map(([id])=>'<button data-provider="'+escape(id)+'">'+dot(id)+escape(providerName(id))+'</button>').join('')+'</div>';
-// Self-contained marks keep the local dashboard usable offline.
-const marks={
-  pi:'<path d="M2 7h2V5h16v3h-3v9h3v-3h2v5h-2v2h-4v-2h-2V8h-4v10H8v2H4v-3h3V8H4v2H2z"/>',
-  codex:'<path d="M7 4h10a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V9a5 5 0 0 1 5-5Z"/><path d="m7 9 3 3-3 3m6 0h4" stroke="var(--tile)" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
-  opencode:'<path fill-rule="evenodd" d="M3 2h18v20H3zM8 7v10h8V7z"/><path opacity=".4" d="M8 11h8v6H8z"/>',
-  hermes:'<path d="M1 5h4l4 5h6l4-5h4l-6 8H7zm4 9h5l2 3 2-3h5l-7 8zM8 4l4-2 4 2-4 5z"/>',
-  claude:Array.from({length:13},(_,i)=>'<path transform="rotate('+i*360/13+' 12 12)" d="M10.6 12 11 '+(i%3?1:2.5)+'l2.2-.4L13.4 12Z"/>').join('')+'<circle cx="12" cy="12" r="3"/>',
-  copilot:'<g fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="15" rx="6"/><path d="M8 10v4m8-4v4M12 5V2M1 11v5m22-5v5"/></g>',
-  qwen:'<path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" d="m12 2 9 5v10l-9 5-9-5V7zM8 9l4-2 4 2v5l-4 2-4-2zM13 13l6 6"/>',
-  openclaw:'<path d="M9 7C6 3 4 11 5 15l2 4 3 1 2 2 2-2 3-1 2-4c1-4-1-12-4-8L13 5h-2zM5 7 1 5q-2 8 5 8l1-3L6 4zM19 7l4-2q2 8-5 8l-1-3 1-6z"/><path d="m11 7-3-5m5 5 3-5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><g fill="var(--tile)"><circle cx="9" cy="11" r="1.3"/><circle cx="15" cy="11" r="1.3"/></g>'
-};
 const agentLogo=id=>'<span class="logo" data-id="'+escape(id)+'"><svg aria-hidden="true" viewBox="0 0 24 24" width="26" height="26" fill="currentColor">'+(marks[id]||'')+'</svg></span>';
 const narrow=matchMedia('(max-width:790px)');
 const sheet=$('#sheet');
@@ -101,18 +115,19 @@ narrow.addEventListener('change',()=>{placeSwitcher();markSelection(target)});
 sheet.onclick=e=>{if(e.target===sheet)sheet.close()};
 
 function agentView(){
-  const rows=state.agents.map(a=>{
+  const agents=quick?[...state.agents].sort((a,b)=>Number(!!b.current)-Number(!!a.current)):state.agents;
+  const rows=agents.map(a=>{
     const m=a.current?.model||'Not configured';
-    const prov=a.current?.provider?providerName(a.current.provider):a.reason||a.status||'';
-    return '<button class="item agent" data-agent="'+a.id+'" aria-pressed="'+(a.id===target)+'"><span class="identity">'+agentLogo(a.id)+'<strong>'+escape(a.label)+'</strong></span><span class="model cut"><b class="cut" title="'+escape(m)+'">'+escape(m)+'</b><small>'+escape(prov)+'</small></span><span class="end">'+icon('right')+'</span></button>';
+    const prov=a.current?.provider?providerName(a.current.provider):a.reason||(a.status==='isolated'?'':a.status)||'';
+    return '<button class="item agent" data-agent="'+a.id+'" aria-pressed="'+(a.id===target)+'"><span class="identity">'+agentLogo(a.id)+'<strong>'+escape(a.label)+'</strong></span><span class="model cut"><b class="cut" title="'+escape(m)+'">'+escape(m)+'</b><small title="'+escape(prov)+'">'+escape(prov)+'</small></span><span class="end">'+icon('right')+'</span></button>';
   }).join('');
-  return '<div class="workspace"><section class="card" aria-label="Agent models">'+rows+'</section><section id="switcher" class="card"><div class="switch-head">'+waveform+'<h2 id="switch-title">Switch model</h2>'+action('dismiss','Close switcher','x','icon')+'</div><form id="switch" class="fields">'+
+  return '<div class="workspace"><section class="card" aria-label="Agent models"><div class="columns" aria-hidden="true"><span>Agent</span><span>Model</span><span>Provider</span></div>'+rows+'</section><section id="switcher" class="card"><div class="switch-head"><h2 id="switch-title">'+icon('switch',17)+'Switch model</h2>'+action('dismiss','Close switcher','x','icon')+'</div><form id="switch" class="fields">'+
     '<label>Apply to<select id="target">'+state.agents.map(a=>opt(a.id,a.label,target)).join('')+opt('all','All installed agents',target)+'</select></label>'+
     '<div class="line"><label>Provider<select id="provider" required></select></label>'+action('reload-models','Refresh models','refresh','icon')+'</div>'+
     '<div class="model-field"><label for="model">Model</label><div class="model-input"><input id="model" required list="models" placeholder="Search or type a model ID" autocomplete="off" autocapitalize="off" spellcheck="false"><datalist id="models"></datalist>'+
     '<span class="picker" hidden>'+icon('down',16)+'<select id="choices" aria-label="Choose a detected model"></select></span></div></div>'+
     '<p id="health" role="status"></p><div class="pair"><button type="button" id="test" data-act="test">Test</button><button class="primary" id="review">Review '+icon('arrow')+'</button></div>'+
-    '<div class="hint">'+icon('shield',15)+(demo()?'Simulated changes only':'Snapshot before every change')+'</div></form></section></div>'+providerChips();
+    '<div class="hint">'+icon('shield',15)+(demo()?'No files will change':'Saved to History before applying')+'</div></form></section></div>'+(quick?'':providerChips());
 }
 function markSelection(id){
   for(const row of document.querySelectorAll('[data-agent]')){
@@ -163,10 +178,15 @@ function providersView(){
   return '<section class="grid">'+entries().map(([id,p])=>'<button class="card provider" data-provider="'+escape(id)+'"><span class="line"><strong class="cut">'+escape(providerName(id))+'</strong>'+icon('edit',16)+'</span><span class="mono cut">'+escape(p.baseUrl||'No URL')+'</span><span class="line">'+dot(id)+'<small>'+escape(p.hasKey?'Key saved':p.api)+'</small></span></button>').join('')+'</section>';
 }
 function diagnostics(){
-  return '<section class="card">'+state.agents.map(a=>'<div class="item detail"><div class="identity">'+agentLogo(a.id)+'<div><strong>'+escape(a.label)+'</strong> <small>'+escape(a.version)+'</small><p class="mono">'+escape(a.configPath)+'</p><p>'+escape(a.reason)+'</p></div></div><span class="badge '+(a.valid===false?'bad':a.status==='verified'?'good':'warn')+'">'+escape(a.valid===false?'Invalid config':a.status||'Demo')+'</span></div>').join('')+'</section>';
+  const c=state.clients;
+  const info=c?'<section class="card"><strong>modelcfg Desktop '+escape(c.version)+'</strong>'+
+    c.result.map(x=>'<p class="mono">'+escape(x.label)+' '+escape(x.version||'')+' · '+escape(x.file)+
+      (x.version&&x.version!==c.version?' · Version mismatch. Update the older installation.':'')+'</p>').join('')+
+    (!c.result.length?(c.canInstall?action('install-cli','Install CLI in ~/.local/bin'):'<p>Move modelcfg.app to Applications to install the CLI.</p>'):'')+'</section>':'';
+  return info+'<section class="card">'+state.agents.map(a=>'<div class="item detail"><div class="identity">'+agentLogo(a.id)+'<div><strong>'+escape(a.label)+'</strong> <small>'+escape(a.version)+'</small><p class="mono">'+escape(a.configPath)+'</p><p>'+escape(a.reason)+'</p></div></div><span class="badge '+(a.valid===false?'bad':a.status==='verified'?'good':'warn')+'">'+escape(a.valid===false?'Invalid config':a.status||'Demo')+'</span></div>').join('')+'</section>';
 }
 function historyView(){
-  if(!history.length)return '<div class="card empty"><h2>No changes yet</h2><p>Your next change will appear here with a snapshot you can restore.</p></div>';
+  if(!history.length)return '<div class="card empty"><h2>No changes yet</h2><p>When you change a model, you can undo it here.</p></div>';
   return '<section class="card">'+history.map((r,i)=>'<div class="item detail"><div><strong>'+escape(({restore:'Restore',switch:'Model switch',provider:'Provider update'})[r.action])+'</strong><p>'+new Date(r.at).toLocaleString()+' · '+r.files.length+' files</p><p class="mono">'+escape(r.files.map(f=>f.file).join(', '))+'</p></div><button data-restore="'+escape(r.id)+'">'+(i?'Restore':'Undo')+'</button></div>').join('')+'</section>';
 }
 async function render(refresh=false){
@@ -195,22 +215,27 @@ async function render(refresh=false){
     if(el.hash==='#'+page)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');
   }
   target=target||state.agents.find(a=>a.current)?.id||state.agents[0].id;
-  $('#title').textContent=labels[page];
-  $('#summary').textContent=({agents:state.agents.filter(a=>a.current).length+' of '+state.agents.length+' configured · '+entries().length+' providers',
-    providers:demo()?'Try sample endpoints. Keys are disabled.':'Manage endpoints, protocols and API keys.',
-    history:demo()?'Session only · Reload to reset.':'Review changes or restore a previous configuration.',
+  $('#title').textContent=quick?'Quick switch':labels[page];
+  $('#summary').textContent=({agents:demo()?'Demo changes stay in this tab.':'Select an agent to edit.',
+    providers:demo()?'Sample endpoints. API keys are disabled.':'Manage endpoints, protocols and API keys.',
+    history:demo()?'Reload the demo to clear this history.':'Review changes or restore a previous configuration.',
     diagnostics:demo()?'Sample data · No agents are installed here.':'Installed versions and active configuration files.'})[page];
+  if(quick){
+    $('#summary').textContent='Select an agent to switch models.';
+    $('#nearby').innerHTML=nearby().map(([id])=>'<span>'+dot(id)+'<b class="cut">'+escape(providerName(id))+'</b></span>').join('');
+  }
   $('#actions').innerHTML=action('refresh','Refresh','refresh','icon')+
     (page==='providers'?action('add','Add provider','plus','primary'):page==='agents'?action('all','Switch all','switch'):page==='history'&&!demo()?action('original','Restore original','history'):'');
   $('#content').innerHTML=({agents:agentView,providers:providersView,history:historyView,diagnostics})[page]();
   $('#content').setAttribute('aria-busy','false');
   if(page==='agents'){
     placeSwitcher();
-    choose(target);
+    if(quick)markSelection(target);
+    else choose(target);
     $('#provider').onchange=()=>updateModels();
     $('#target').onchange=e=>choose(e.target.value);
   }
-  if(['agents','providers'].includes(page))for(const [id] of entries())models(id,refresh);
+  if(['agents','providers'].includes(page))for(const [id] of (desktop?nearby():entries()))models(id,refresh);
 }
 function editProvider(id){
   editing=id;
@@ -293,6 +318,11 @@ async function apply(){
   await render(true);toast(demo()?'Simulation updated':id?'Configuration restored':'Changes applied');
 }
 async function perform(key,el){
+  if(key==='install-cli' && desktop){
+    await api('install-cli','POST');
+    await render(true);
+    return toast('CLI installed. Include ~/.local/bin in your PATH.');
+  }
   if(key==='close')return modal.close();
   if(key==='dismiss')return sheet.close();
   if(key==='add')return editProvider('');
@@ -335,6 +365,36 @@ document.addEventListener('click',e=>{
 document.addEventListener('submit',e=>{
   e.preventDefault();run(e.target.id==='switch'?'switch':'save',e.submitter);
 });
+if(desktop){
+  if(quick){
+    document.documentElement.classList.add('quick');
+    $('nav').remove();
+    $('.brand').removeAttribute('href');
+    $('.tools').insertAdjacentHTML('beforeend','<button id="quit" title="Quit modelcfg" aria-label="Quit modelcfg" class="icon"><svg viewBox="0 0 24 24" height="18" width="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9M6 6a9 9 0 1 0 12 0"/></svg></button>');
+    $('header').insertAdjacentHTML('afterend','<div id="nearby" aria-label="Local model services"></div>');
+    document.body.insertAdjacentHTML('beforeend','<footer><button id="dashboard">Open dashboard '+icon('arrow')+'</button></footer>');
+    $('#dashboard').onclick=()=>desktop.invoke('dashboard').catch(error);
+    $('#quit').onclick=()=>desktop.invoke('quit').catch(error);
+  }
+}
+let polling=false;
+function idle(){
+  return state?.stamp && !document.hidden && !busy && !modal.open && !sheet.open &&
+    !document.activeElement?.matches('input,textarea,select') && $('#content').getAttribute('aria-busy')!=='true';
+}
+async function sync(force=false){
+  if(polling||!idle())return;
+  polling=true;
+  const before=version;
+  try {
+    const changed=force || (await api('stamp')).stamp!==state.stamp;
+    if(changed && before===version && idle())await render(true);
+  } catch(e){error(e)}
+  finally{polling=false}
+}
+if(desktop)import("./updates.js").then(({setupUpdates})=>setupUpdates(desktop,quick,()=>busy||modal.open||sheet.open));
+window.addEventListener('focus',()=>sync(Boolean(quick||page==='diagnostics')));
+setInterval(()=>sync(),3000);
 window.addEventListener('hashchange',()=>render().catch(error));
 render().then(()=>{presets=structuredClone(state.providers);
   if(demo()&&location.hostname==='modelcfg.gavindev.com')import('/visit.js').catch(()=>{})}).catch(error);
