@@ -52,5 +52,17 @@ try {
   }
   core.restore(applied.id);
   assert.equal(adapter.read()?.model??null,null);
+  if(id==='codex'){
+    // Load each generated file with the actual upstream parser, not only its JSON schema.
+    for(const providerId of ['openai','ollama','lmstudio','omlx','openai-custom','omlx']){
+      const provider=providerId==='openai-custom'?{...core.PRESETS.openai,key:'fixture-only'}:
+        providerId==='omlx'?{...core.PRESETS.omlx,key:'fixture-only'}:undefined;
+      const change=core.switchAgents(id,providerId,model,{dryRun:true,provider});
+      core.switchAgents(id,providerId,model,{expectedPlan:change.revision,provider});
+      assert.equal(adapter.read().provider,providerId);
+      const check=spawnSync(id,commands[id],{cwd:home,timeout:30000,stdio:'ignore'});
+      assert.equal(check.status,0,'Codex rejected '+providerId);
+    }
+  }
   console.log('PASS '+id+' '+version);
 } finally {route?.close();fs.rmSync(home,{recursive:true,force:true});}

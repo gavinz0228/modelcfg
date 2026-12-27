@@ -1,7 +1,7 @@
 import { paths } from '../compatibility/detect.js';
 import { stage, readText } from '../safety/transaction.js';
 import { ownKey } from '../safety/credentials.js';
-import { readCodexConfig, updateCodexToml } from './formats.js';
+import { isCodexBuiltin,readCodexConfig, updateCodexToml } from './formats.js';
 
 export default {
   label: 'Codex CLI',
@@ -13,7 +13,10 @@ export default {
   plan(pid, model, prov, info) {
     const fp = paths.codex[0];
     const raw = readText(fp)??'';
-    stage(fp, updateCodexToml(raw, pid, model, prov),['model','model_provider','model_providers.'+pid]);
+    const next=updateCodexToml(raw,pid,model,prov);
+    const fields=['model','model_provider'];
+    if(!isCodexBuiltin(pid))fields.push('model_providers.'+pid);
+    stage(fp,next,fields);
     if(prov.key) ownKey(pid,fp,['model_providers',pid,'http_headers','Authorization'],'Bearer '+prov.key);
     return 'config.toml updated';
   },
