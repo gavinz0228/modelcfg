@@ -6,7 +6,7 @@
 <title>modelcfg — Model switcher for coding agents</title>
 <meta name="description" content="modelcfg switches the LLM provider and model for pi, Codex CLI, OpenCode, Hermes, Claude Code, OpenClaw, GitHub Copilot CLI and Qwen Code — local or cloud, zero dependencies. CLI + web UI.">
 <meta property="og:title" content="modelcfg — Model switcher for coding agents">
-<meta property="og:description" content="One command (or one arrow-key flow) to swap provider & model across all your coding agents. Ollama, LM Studio, omlx, Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA.">
+<meta property="og:description" content="Preview and change the model each coding agent uses, from your terminal or browser.">
 <meta property="og:image" content="https://modelcfg.gavindev.com/screenshot.png">
 <meta property="og:image:width" content="1440">
 <meta property="og:image:height" content="960">
@@ -16,9 +16,9 @@
 <link rel="canonical" href="https://modelcfg.gavindev.com/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="modelcfg — Model switcher for coding agents">
-<meta name="twitter:description" content="One command (or one arrow-key flow) to swap provider & model across pi, Codex CLI, OpenCode, Hermes, Claude Code, OpenClaw, GitHub Copilot CLI and Qwen Code. Local or cloud, zero dependencies.">
+<meta name="twitter:description" content="Preview and change the model each coding agent uses, from your terminal or browser.">
 <meta name="twitter:image" content="https://modelcfg.gavindev.com/screenshot.png">
-<meta name="theme-color" content="#f9faf6">
+<meta name="theme-color" content="#faf9f6">
 <link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="/home.css">
 <script type="application/ld+json">
@@ -50,55 +50,61 @@
 <header>
   <a class="brand" href="/"><img width="32" height="32" alt="" src="/favicon.svg">modelcfg</a>
   <nav aria-label="Main">
-    <a href="#how">How it works</a><a href="#install">Install</a>
+    <a href="#how">Usage</a><a href="#install">Install</a>
     <a href="https://github.com/gavinz0228/modelcfg">GitHub<span class="arrow" aria-hidden="true"></span></a>
   </nav>
 </header>
 <main>
   <section class="hero">
-    <div class="label">Open source · MIT</div>
-    <h1>Your coding agents.<br><em>One model switcher.</em></h1>
-    <p>Switch between local and cloud models from your terminal or browser. Preview each change and undo it if you need to.</p>
-    <div class="actions">
-      <a class="primary" href="/app/">Try live demo<span class="arrow" aria-hidden="true"></span></a>
-      <a class="button" href="#install">Get started <span>↓</span></a>
-    </div>
-    <p class="note">The demo uses sample data. No API key required.</p>
-    <a id="ui" href="/screenshot.png" aria-label="Enlarge the modelcfg dashboard screenshot">
-      <img src="/screenshot.png" width="1440" height="960" fetchpriority="high" alt="modelcfg dashboard showing each agent’s provider and active model">
-    </a>
-    <div id="agents">pi · Codex CLI · OpenCode · Hermes · Claude Code · OpenClaw · GitHub Copilot CLI · Qwen Code</div>
-  </section>
-  <section id="how" class="split">
-    <div id="features">
-      <div class="label">How it works</div>
-      <h2>Know what changes.</h2>
-      <p>modelcfg edits each agent’s own configuration files. Your agent connects directly to the provider.</p>
-    </div>
-    <ol id="cli">
-      <li><h3>Check compatibility</h3>Inspect installed versions and configuration paths.<code>modelcfg doctor</code></li>
-      <li><h3>Preview a switch</h3>Review the proposed edits before writing to disk. This example uses a local oMLX model.<code>modelcfg diff all omlx/qwen4</code></li>
-      <li><h3>Switch and recover</h3>Choose a model in the local UI. The tool saves a backup before writing and checks for conflicts on restore.<code>modelcfg ui</code><code>modelcfg undo</code></li>
-    </ol>
-  </section>
-  <section id="install" class="split">
     <div>
-      <div class="label">Install</div>
-      <h2>Start locally.</h2>
-      <p>Run the command on your computer, then open the interactive picker with <code>modelcfg</code>.</p>
-      <a href="https://github.com/gavinz0228/modelcfg/releases">Download a standalone binary<span class="arrow" aria-hidden="true"></span></a>
-    </div>
-    <div class="terminal">
-      <div id="methods" role="group" aria-label="Package manager" hidden>
-        <button aria-pressed="true">npm</button><button aria-pressed="false">Homebrew</button><button aria-pressed="false">Scoop</button>
+      <h1>Switch models across coding agents</h1>
+      <p>Choose a local or cloud model. Review the changes to each agent’s files before you save.</p>
+      <div id="install">
+        <div id="methods" role="group" aria-label="Package manager" hidden>
+          <button aria-pressed="true">npm</button><button aria-pressed="false">Homebrew</button><button aria-pressed="false">Scoop</button>
+        </div>
+        <div class="terminal"><pre id="command">npm i -g modelcfg</pre><button id="copy" hidden>Copy</button></div>
+        <span role="status"></span>
       </div>
-      <pre id="command">npm i -g modelcfg</pre>
-      <button id="copy" hidden>Copy command</button>
-      <span role="status"></span>
+      <a class="primary" href="/app/">Try the web demo →</a>
+      <a class="release" href="https://github.com/gavinz0228/modelcfg/releases">Downloads</a>
     </div>
+    <figure>
+      <figcaption>Example changes</figcaption>
+      <div id="examples" role="group" aria-label="Example agent" hidden>
+        <button aria-pressed="true">Codex CLI</button><button aria-pressed="false">pi</button><button aria-pressed="false">OpenCode</button>
+      </div>
+      <div id="diff" aria-live="polite">
+        <div id="file">~/.codex/config.toml</div>
+        <code id="lines"><span>- model_provider = "openai"</span><span>- model = "gpt-5"</span><span class="added">+ model_provider = "ollama"</span><span class="added">+ model = "qwen3:32b"</span></code>
+        <code id="example-command">$ modelcfg diff codex ollama/qwen3:32b</code>
+      </div>
+    </figure>
+  </section>
+  <div id="agents"><strong>Works with</strong><span>pi</span><span>Codex CLI</span><span>OpenCode</span><span>Hermes</span><span>Claude Code</span><span>OpenClaw</span><span>GitHub Copilot CLI</span><span>Qwen Code</span></div>
+  <section id="how" class="split">
+    <div>
+      <h2>From the terminal</h2>
+      <p>Run <code>modelcfg</code> for the interactive picker. Your agent connects directly to the provider you choose.</p>
+    </div>
+    <dl>
+      <dt>modelcfg doctor</dt><dd>Check installed versions and file paths.</dd>
+      <dt>modelcfg diff all omlx/qwen4</dt><dd>Preview a switch to a local oMLX model.</dd>
+      <dt>modelcfg undo</dt><dd>Restore the previous configuration.</dd>
+    </dl>
+  </section>
+  <section class="split">
+    <div>
+      <h2>In your browser</h2>
+      <p>Run <code>modelcfg ui</code> to see your current models, test a connection or restore a saved configuration.</p>
+      <a href="/app/">Explore with sample data →</a>
+    </div>
+    <a id="ui" href="/screenshot.png" aria-label="Enlarge the modelcfg dashboard screenshot">
+      <img src="/screenshot.png" width="1440" height="960" loading="lazy" alt="modelcfg dashboard showing each agent’s provider and active model">
+    </a>
   </section>
   <section id="faq" class="split">
-    <div id="why"><div class="label">FAQ</div><h2>Quick answers.</h2></div>
+    <h2>Common questions</h2>
     <div>
       <details><summary>Which providers can I use?</summary><p>Use Ollama, LM Studio or oMLX locally, or connect to providers including OpenAI, Anthropic, DeepSeek, MiniMax and NVIDIA NIM. You can also add a compatible endpoint. Check that your agent supports the provider’s protocol.</p></details>
       <details><summary>Can I switch just one agent?</summary><p>Yes. Run <code>modelcfg pi</code> to pick a model for pi, or select one agent in the local Web UI.</p></details>
@@ -108,7 +114,7 @@
   </section>
 </main>
 <footer>
-  <strong>modelcfg</strong>
+  <strong>modelcfg · MIT</strong>
   <a href="https://github.com/gavinz0228/modelcfg#readme">Docs<span class="arrow" aria-hidden="true"></span></a>
   <a href="https://www.npmjs.com/package/modelcfg">npm<span class="arrow" aria-hidden="true"></span></a>
   <a href="/privacy/">Privacy</a>

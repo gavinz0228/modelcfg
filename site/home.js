@@ -31,3 +31,32 @@ copy.addEventListener('click', async () => {
     feedback.textContent = 'Select and copy manually.';
   }
 });
+
+const examples = document.querySelector('#examples');
+const exampleButtons = [...examples.querySelectorAll('button')];
+const file = document.querySelector('#file');
+const lines = document.querySelector('#lines');
+const preview = document.querySelector('#example-command');
+const samples = [
+  [file.textContent,[...lines.children].map(el=>el.textContent),preview.textContent],
+  ['~/.pi/agent/settings.json',[
+    '- "defaultProvider": "openai",','- "defaultModel": "gpt-5"',
+    '+ "defaultProvider": "ollama",','+ "defaultModel": "qwen3:32b"'
+  ],'$ modelcfg diff pi ollama/qwen3:32b'],
+  ['~/.config/opencode/opencode.json',[
+    '- "model": "openai/gpt-5"','+ "model": "ollama/qwen3:32b"'
+  ],'$ modelcfg diff opencode ollama/qwen3:32b'],
+];
+exampleButtons.forEach((el,i)=>el.addEventListener('click',()=>{
+  exampleButtons.forEach(b=>b.setAttribute('aria-pressed',String(b===el)));
+  const [path,edits,cmd] = samples[i];
+  file.textContent=path;
+  preview.textContent=cmd;
+  lines.replaceChildren(...edits.map(text=>{
+    const span=document.createElement('span');
+    if(text.startsWith("+"))span.className="added";
+    span.textContent=text;
+    return span;
+  }));
+}));
+examples.hidden=false;

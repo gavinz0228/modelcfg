@@ -9,10 +9,34 @@ const home=fs.mkdtempSync(path.join(os.tmpdir(),'modelcfg-ui-'));
 process.env.MODELCFG_HOME=home;
 const { startServer }=await import('../server.js');
 const {port,server}=await startServer({port:0,host:'127.0.0.1',quiet:true});
-const browser=await chromium.launch({channel:'chrome'});
+const browser=await chromium.launch(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'});
 try {
   for(const width of [1440,390,320]) {
     const page=await browser.newPage({viewport:{width,height:width>800?960:850}});
+    const landing=await browser.newPage({viewport:page.viewportSize(),permissions:['clipboard-write','clipboard-read']});
+    const base='http://127.0.0.1:'+port;
+    await landing.route('**/*',route=>{
+      const file=new URL(route.request().url()).pathname.slice(1)||'index.html';
+      return ['index.html','home.css','home.js','favicon.svg','screenshot.png'].includes(file)
+        ? route.fulfill({path:new URL('../site/'+file,import.meta.url).pathname})
+        : route.fulfill({status:204});
+    });
+    await landing.goto(base);
+    await landing.waitForSelector('#examples button');
+    await landing.screenshot({path:'landing-'+width+'.png',fullPage:true});
+    for(const name of ['pi','OpenCode','Codex CLI']){
+      await landing.getByRole('button',{name,exact:true}).click();
+      assert.ok((await landing.textContent('#example-command')).includes('diff '+name.split(' ')[0].toLowerCase()+' '));
+      assert.ok(await landing.locator('#lines .added').count());
+    }
+    for(const name of ['Homebrew','Scoop','npm']){
+      await landing.getByRole('button',{name,exact:true}).click();
+      await landing.click('#copy');
+      await landing.getByText('Copied!').waitFor({timeout:3000});
+      assert.equal(await landing.evaluate(()=>navigator.clipboard.readText()),await landing.textContent('#command'));
+      assert.ok(await landing.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }
+    await landing.close();
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     page.setDefaultTimeout(5500);

@@ -15,7 +15,6 @@ const icon=(name,size=18)=>{
 };
 const action=(key,title,img,cls='')=>'<button type="button" class="'+cls+'" data-act="'+key+'" title="'+title+'" aria-label="'+title+'">'+(img?icon(img):'')+(cls==='icon'?'':'<span>'+title+'</span>')+'</button>';
 const opt=(id,name,selected)=>'<option value="'+escape(id)+'" '+(id===selected?'selected':'')+'>'+escape(name)+'</option>';
-const waveform='<svg aria-hidden="true" viewBox="0 0 220 100" preserveAspectRatio="none" fill="none">'+Array.from({length:23},(_,i)=>'<path stroke="#a5f4c9" stroke-opacity="'+(.13+i*.013)+'" stroke-width=".95" d="M0 104 C70 '+(105-i*5)+' 98 '+(-55+i*9)+' 228 '+(42-i*3)+'"/>').join('')+'</svg>';
 const modal=$('#modal'), panel=$('#panel');
 let state,page,target,version=0,selection=0,preview,editing,history=[],demoHistory=[],busy=false,toastTimer;
 let cache=new Map();
@@ -123,15 +122,15 @@ function agentView(){
   const rows=agents.map(a=>{
     const m=a.current?.model||'Not configured';
     const prov=a.current?.provider?providerName(a.current.provider):a.reason||(a.status==='isolated'?'':a.status)||'';
-    return '<button class="item agent" data-agent="'+a.id+'" aria-pressed="'+(a.id===target)+'"><span class="identity">'+agentLogo(a.id)+'<strong>'+escape(a.label)+'</strong></span><span class="model cut"><b class="cut" title="'+escape(m)+'">'+escape(m)+'</b><small>'+escape(prov)+'</small></span><span class="end">'+icon('right')+'</span></button>';
+    return '<button class="item agent" data-agent="'+a.id+'" aria-pressed="'+(a.id===target)+'"><span class="identity">'+agentLogo(a.id)+'<strong>'+escape(a.label)+'</strong></span><span class="model cut"><b class="cut" title="'+escape(m)+'">'+escape(m)+'</b><small title="'+escape(prov)+'">'+escape(prov)+'</small></span><span class="end">'+icon('right')+'</span></button>';
   }).join('');
-  return '<div class="workspace"><section class="card" aria-label="Agent models">'+rows+'</section><section id="switcher" class="card"><div class="switch-head">'+waveform+'<h2 id="switch-title">Switch model</h2>'+action('dismiss','Close switcher','x','icon')+'</div><form id="switch" class="fields">'+
+  return '<div class="workspace"><section class="card" aria-label="Agent models"><div class="columns" aria-hidden="true"><span>Agent</span><span>Model</span><span>Provider</span></div>'+rows+'</section><section id="switcher" class="card"><div class="switch-head"><h2 id="switch-title">Switch model</h2>'+action('dismiss','Close switcher','x','icon')+'</div><form id="switch" class="fields">'+
     '<label>Apply to<select id="target">'+state.agents.map(a=>opt(a.id,a.label,target)).join('')+opt('all','All installed agents',target)+'</select></label>'+
     '<div class="line"><label>Provider<select id="provider" required></select></label>'+action('reload-models','Refresh models','refresh','icon')+'</div>'+
     '<div class="model-field"><label for="model">Model</label><div class="model-input"><input id="model" required list="models" placeholder="Search or type a model ID" autocomplete="off" autocapitalize="off" spellcheck="false"><datalist id="models"></datalist>'+
     '<span class="picker" hidden>'+icon('down',16)+'<select id="choices" aria-label="Choose a detected model"></select></span></div></div>'+
     '<p id="health" role="status"></p><div class="pair"><button type="button" id="test" data-act="test">Test</button><button class="primary" id="review">Review '+icon('arrow')+'</button></div>'+
-    '<div class="hint">'+icon('shield',15)+(demo()?'Simulated changes only':'Snapshot before every change')+'</div></form></section></div>'+(quick?'':providerChips());
+    '<div class="hint">'+icon('shield',15)+(demo()?'No files will change':'Saved to History before applying')+'</div></form></section></div>'+(quick?'':providerChips());
 }
 function markSelection(id){
   for(const row of document.querySelectorAll('[data-agent]')){
@@ -190,7 +189,7 @@ function diagnostics(){
   return info+'<section class="card">'+state.agents.map(a=>'<div class="item detail"><div class="identity">'+agentLogo(a.id)+'<div><strong>'+escape(a.label)+'</strong> <small>'+escape(a.version)+'</small><p class="mono">'+escape(a.configPath)+'</p><p>'+escape(a.reason)+'</p></div></div><span class="badge '+(a.valid===false?'bad':a.status==='verified'?'good':'warn')+'">'+escape(a.valid===false?'Invalid config':a.status||'Demo')+'</span></div>').join('')+'</section>';
 }
 function historyView(){
-  if(!history.length)return '<div class="card empty"><h2>No changes yet</h2><p>Your next change will appear here with a snapshot you can restore.</p></div>';
+  if(!history.length)return '<div class="card empty"><h2>No changes yet</h2><p>When you change a model, you can undo it here.</p></div>';
   return '<section class="card">'+history.map((r,i)=>'<div class="item detail"><div><strong>'+escape(({restore:'Restore',switch:'Model switch',provider:'Provider update'})[r.action])+'</strong><p>'+new Date(r.at).toLocaleString()+' · '+r.files.length+' files</p><p class="mono">'+escape(r.files.map(f=>f.file).join(', '))+'</p></div><button data-restore="'+escape(r.id)+'">'+(i?'Restore':'Undo')+'</button></div>').join('')+'</section>';
 }
 async function render(refresh=false){
@@ -220,9 +219,9 @@ async function render(refresh=false){
   }
   target=target||state.agents.find(a=>a.current)?.id||state.agents[0].id;
   $('#title').textContent=quick?'Quick switch':labels[page];
-  $('#summary').textContent=({agents:state.agents.filter(a=>a.current).length+' of '+state.agents.length+' configured · '+entries().length+' providers',
-    providers:demo()?'Try sample endpoints. Keys are disabled.':'Manage endpoints, protocols and API keys.',
-    history:demo()?'Session only · Reload to reset.':'Review changes or restore a previous configuration.',
+  $('#summary').textContent=({agents:demo()?'Demo changes stay in this tab.':'Select an agent to edit.',
+    providers:demo()?'Sample endpoints. API keys are disabled.':'Manage endpoints, protocols and API keys.',
+    history:demo()?'Reload the demo to clear this history.':'Review changes or restore a previous configuration.',
     diagnostics:demo()?'Sample data · No agents are installed here.':'Installed versions and active configuration files.'})[page];
   if(quick){
     $('#summary').textContent='Select an agent to switch models.';
