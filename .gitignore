@@ -13,3 +13,7 @@ sea.prep.js
 !.env.example
 src/vendor.js
 bundle.cjs
+desktop/target/
+desktop/gen/
+desktop/icons/
+desktop/dist/

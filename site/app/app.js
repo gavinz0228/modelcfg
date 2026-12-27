@@ -19,6 +19,13 @@ const waveform='<svg aria-hidden="true" viewBox="0 0 220 100" preserveAspectRati
 const modal=$('#modal'), panel=$('#panel');
 let state,page,target,version=0,selection=0,preview,editing,history=[],demoHistory=[],busy=false,toastTimer;
 let cache=new Map();
+const desktop=window.__TAURI__?.core;
+const quick=Boolean(desktop && window.__MODELCFG_QUICK__);
+const nearby=()=>entries().filter(([id,p])=>{
+  if(!['omlx','ollama','lmstudio'].includes(id))return false;
+  try{return ['localhost','127.0.0.1','[::1]'].includes(new URL(p.baseUrl).hostname)}
+  catch{return false}
+});
 const labels={agents:'Agents',providers:'Providers',history:'History',diagnostics:'Diagnostics'};
 const demo=()=>state?.demo||state?.mode==='hosted';
 const providerName=id=>state.providers[id]?.label?.replace(' (local)','')||id;
@@ -39,6 +46,12 @@ function error(e){
 }
 async function api(url,method='GET',data){
   if(demo() && method!=='GET')throw Error('Demo is read-only');
+  if(desktop){
+    const {status,body}=await desktop.invoke('engine',{request:{route:url,method,data}})
+      .catch(reason=>{throw Error(String(reason))});
+    if(status>=400)throw Error(body.error||'Request failed');
+    return body;
+  }
   const res=await fetch('/api/'+url,{method,headers:data?{'content-type':'application/json'}:{},body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(45000)});
   const result=await res.json();
   if(!res.ok)throw Error(result.error||'HTTP '+res.status);
@@ -60,6 +73,7 @@ async function models(id,force=false){
     if(el.dataset.status!==id)continue;
     el.className='status '+(data.error?'':'good');
     el.title=liveStatus(data);
+    if(quick)el.setAttribute('aria-label',el.dataset.status+' · '+el.title);
     el.innerHTML='<i class="dot"></i>'+(el.closest('.compact')?'':liveStatus(data));
   }
   return data;
@@ -101,7 +115,8 @@ narrow.addEventListener('change',()=>{placeSwitcher();markSelection(target)});
 sheet.onclick=e=>{if(e.target===sheet)sheet.close()};
 
 function agentView(){
-  const rows=state.agents.map(a=>{
+  const agents=quick?[...state.agents].sort((a,b)=>Number(!!b.current)-Number(!!a.current)):state.agents;
+  const rows=agents.map(a=>{
     const m=a.current?.model||'Not configured';
     const prov=a.current?.provider?providerName(a.current.provider):a.reason||a.status||'';
     return '<button class="item agent" data-agent="'+a.id+'" aria-pressed="'+(a.id===target)+'"><span class="identity">'+agentLogo(a.id)+'<strong>'+escape(a.label)+'</strong></span><span class="model cut"><b class="cut" title="'+escape(m)+'">'+escape(m)+'</b><small>'+escape(prov)+'</small></span><span class="end">'+icon('right')+'</span></button>';
@@ -112,7 +127,7 @@ function agentView(){
     '<div class="model-field"><label for="model">Model</label><div class="model-input"><input id="model" required list="models" placeholder="Search or type a model ID" autocomplete="off" autocapitalize="off" spellcheck="false"><datalist id="models"></datalist>'+
     '<span class="picker" hidden>'+icon('down',16)+'<select id="choices" aria-label="Choose a detected model"></select></span></div></div>'+
     '<p id="health" role="status"></p><div class="pair"><button type="button" id="test" data-act="test">Test</button><button class="primary" id="review">Review '+icon('arrow')+'</button></div>'+
-    '<div class="hint">'+icon('shield',15)+(demo()?'Simulated changes only':'Snapshot before every change')+'</div></form></section></div>'+providerChips();
+    '<div class="hint">'+icon('shield',15)+(demo()?'Simulated changes only':'Snapshot before every change')+'</div></form></section></div>'+(quick?'':providerChips());
 }
 function markSelection(id){
   for(const row of document.querySelectorAll('[data-agent]')){
@@ -195,22 +210,27 @@ async function render(refresh=false){
     if(el.hash==='#'+page)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current');
   }
   target=target||state.agents.find(a=>a.current)?.id||state.agents[0].id;
-  $('#title').textContent=labels[page];
+  $('#title').textContent=quick?'Quick switch':labels[page];
   $('#summary').textContent=({agents:state.agents.filter(a=>a.current).length+' of '+state.agents.length+' configured · '+entries().length+' providers',
     providers:demo()?'Try sample endpoints. Keys are disabled.':'Manage endpoints, protocols and API keys.',
     history:demo()?'Session only · Reload to reset.':'Review changes or restore a previous configuration.',
     diagnostics:demo()?'Sample data · No agents are installed here.':'Installed versions and active configuration files.'})[page];
+  if(quick){
+    $('#summary').textContent='Choose an agent to review a model change.';
+    $('#nearby').innerHTML=nearby().map(([id])=>'<span>'+dot(id)+escape(providerName(id))+'</span>').join('');
+  }
   $('#actions').innerHTML=action('refresh','Refresh','refresh','icon')+
     (page==='providers'?action('add','Add provider','plus','primary'):page==='agents'?action('all','Switch all','switch'):page==='history'&&!demo()?action('original','Restore original','history'):'');
   $('#content').innerHTML=({agents:agentView,providers:providersView,history:historyView,diagnostics})[page]();
   $('#content').setAttribute('aria-busy','false');
   if(page==='agents'){
     placeSwitcher();
-    choose(target);
+    if(quick)markSelection(target);
+    else choose(target);
     $('#provider').onchange=()=>updateModels();
     $('#target').onchange=e=>choose(e.target.value);
   }
-  if(['agents','providers'].includes(page))for(const [id] of entries())models(id,refresh);
+  if(['agents','providers'].includes(page))for(const [id] of (desktop?nearby():entries()))models(id,refresh);
 }
 function editProvider(id){
   editing=id;
@@ -335,6 +355,26 @@ document.addEventListener('click',e=>{
 document.addEventListener('submit',e=>{
   e.preventDefault();run(e.target.id==='switch'?'switch':'save',e.submitter);
 });
+if(desktop){
+  if(quick){
+    document.documentElement.classList.add('quick');
+    $('nav').remove();
+    $('.brand').removeAttribute('href');
+    $('#mode').removeAttribute('title');
+    $('.tools').insertAdjacentHTML('beforeend','<button id="quit" title="Quit modelcfg" aria-label="Quit modelcfg" class="icon"><svg viewBox="0 0 24 24" height="18" width="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9M6 6a9 9 0 1 0 12 0"/></svg></button>');
+    $('header').insertAdjacentHTML('afterend','<div id="nearby" aria-label="Local model services"></div>');
+    document.body.insertAdjacentHTML('beforeend','<footer><button id="dashboard">Open dashboard '+icon('arrow')+'</button></footer>');
+    $('#dashboard').onclick=()=>desktop.invoke('dashboard').catch(error);
+    $('#quit').onclick=()=>desktop.invoke('quit').catch(error);
+  }
+  window.addEventListener('focus',()=>{
+    if(!state||busy||modal.open||sheet.open||$('#content').getAttribute('aria-busy')==='true')return;
+    if(quick||page!=='agents')render(true).catch(error);
+    else api('state').then(fresh=>{
+      if(!busy&&!modal.open&&page==='agents' && JSON.stringify(fresh)!==JSON.stringify(state))render(true).catch(error);
+    }).catch(error);
+  });
+}
 window.addEventListener('hashchange',()=>render().catch(error));
 render().then(()=>{presets=structuredClone(state.providers);
   if(demo()&&location.hostname==='modelcfg.gavindev.com')import('/visit.js').catch(()=>{})}).catch(error);

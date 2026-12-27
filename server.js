@@ -235,4 +235,4 @@ if (isMain) {
   });
 }
 
-export { createServer, startServer };
+export { createServer, startServer, handleApi };
