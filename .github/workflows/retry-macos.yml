@@ -1,0 +1,50 @@
+name: Retry unassigned macOS runner
+on:
+  workflow_run:
+    workflows: [Configuration checks, macOS desktop preview]
+    types: [completed]
+permissions: {}
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'push') &&
+      (github.event.workflow_run.path == '.github/workflows/checks.yml' ||
+       github.event.workflow_run.path == '.github/workflows/desktop.yml')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      pull-requests: read
+    steps:
+      # No checkout, PR scripts, artifacts, caches or interpolated PR fields.
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const run=context.payload.workflow_run;
+            const repo=context.repo;
+            const {data}=await github.rest.actions.listJobsForWorkflowRun({...repo,run_id:run.id});
+            if(data.total_count!==data.jobs.length)return;
+            const bad=data.jobs.filter(j=>!['success','skipped'].includes(j.conclusion));
+            if(bad.length!==1)return;
+            const [job]=bad;
+            if(!['macOS safety','macos'].includes(job.name) || !job.labels.includes('macos-latest') ||
+               !['cancelled','failure'].includes(job.conclusion) || job.runner_id || job.steps?.length)return;
+            const {data:notes}=await github.rest.checks.listAnnotations({...repo,check_run_id:job.id});
+            const failures=notes.filter(n=>n.annotation_level==='failure');
+            if(failures.length!==1 || !/^The job was not acquired by Runner of type hosted even after multiple attempts\.?$/.test(failures[0].message))return;
+            if(run.event==='pull_request'){
+              const {data:prs}=await github.rest.pulls.list({...repo,state:'open',head:repo.owner+':'+run.head_branch});
+              if(!prs.some(p=>p.head.sha===run.head_sha && p.head.repo?.id===context.payload.repository.id))return;
+            }else{
+              const {data:ref}=await github.rest.git.getRef({...repo,ref:'heads/'+run.head_branch});
+              if(ref.object.sha!==run.head_sha)return;
+            }
+            const {data:latest}=await github.rest.actions.getWorkflowRun({...repo,run_id:run.id});
+            if(latest.run_attempt!==1 || latest.conclusion!=='failure')return;
+            core.info('Retrying a macOS job that never received a hosted runner.');
+            await github.request('POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun',{...repo,job_id:job.id});

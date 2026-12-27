@@ -8,11 +8,57 @@ on:
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
         required: false
   pull_request:
-    paths: ['desktop/**', 'site/app/**', 'server.js', '.github/workflows/desktop.yml']
+    paths:
+      - 'desktop/**'
+      - 'site/app/**'
+      - 'src/**'
+      - 'bin/cli.js'
+      - 'core.js'
+      - 'server.js'
+      - 'package*.json'
+      - 'tools/build-parsers.js'
+      - 'test/desktop.test.js'
+      - 'LICENSE'
+      - '.github/workflows/desktop.yml'
 permissions:
   contents: read
 jobs:
+  changes:
+    if: github.event_name == 'pull_request' && github.event.action == 'synchronize'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    timeout-minutes: 3
+    outputs:
+      reuse: ${{ steps.compare.outputs.result }}
+    steps:
+      - uses: actions/github-script@v8
+        id: compare
+        with:
+          script: |
+            // PR paths are cumulative. Reuse only a green build on the same base.
+            const {before,pull_request:pr}=context.payload;
+            if(!before || pr.head.repo?.id!==context.payload.repository.id)return false;
+            try {
+              const {data:runs}=await github.rest.actions.listWorkflowRunsForRepo({
+                ...context.repo,event:'pull_request',head_sha:before,status:'success'
+              });
+              if(!runs.workflow_runs.some(run=>run.path==='.github/workflows/desktop.yml' && run.pull_requests.some(p=>
+                p.number===pr.number && p.base.sha===pr.base.sha && p.head.sha===before)))return false;
+              const {data:diff}=await github.rest.repos.compareCommitsWithBasehead({
+                ...context.repo,basehead:before+'...'+pr.head.sha
+              });
+              if(diff.merge_base_commit.sha!==before || !diff.files?.length || diff.files.length>=300)return false;
+              const input=/^(desktop\/|site\/app\/|src\/|bin\/cli\.js$|core\.js$|server\.js$|package.*\.json$|tools\/build-parsers\.js$|test\/desktop\.test\.js$|LICENSE$|\.github\/workflows\/desktop\.yml$)/;
+              return diff.files.every(f=>!input.test(f.filename) && !input.test(f.previous_filename||''));
+            }catch{
+              core.info('Unable to confirm previous build. Building the app.');
+              return false;
+            }
   macos:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.reuse != 'true' }}
     runs-on: macos-latest
     timeout-minutes: 30
     steps:

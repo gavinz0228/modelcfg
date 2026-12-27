@@ -21,6 +21,7 @@ jobs:
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     permissions:
       contents: read
+      actions: read
   publish:
     needs: [checks, desktop]
     runs-on: ubuntu-latest
