@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { parseToml } from '../adapters/formats.js';
 import { jsonc } from '../vendor.js';
 
 export const HOME = path.resolve(process.env.MODELCFG_HOME || os.homedir());
@@ -119,7 +120,11 @@ export function readText(file) {
   }
   return plan.files.get(file).text;
 }
+function validateSnapshot(file,text) {
+  if(text!==null && path.basename(file)==='config.toml')parseToml(text);
+}
 export function stage(file,text,fields) {
+  validateSnapshot(file,text);
   if (!plan) throw new Error('Missing transaction');
   readText(file);
   const entry=plan.files.get(file);
@@ -192,8 +197,12 @@ function save(record,status) {
 }
 function rollback(record) {
   const conflicts=[];
-  for(const e of [...record.files].reverse()) {
+  // Check the whole rollback before replacing any files in a multi-agent batch.
+  for(const e of record.files) {
     if (hash(e.before)!==e.from) throw new Error('Damaged snapshot');
+    validateSnapshot(e.file,e.before);
+  }
+  for(const e of [...record.files].reverse()) {
     const current=hash(disk(e.file));
     if(current===e.from) continue;
     if(current!==e.to) {conflicts.push(e.file);continue;}

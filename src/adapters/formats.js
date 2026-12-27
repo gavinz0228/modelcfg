@@ -1,9 +1,24 @@
 import { isDeepStrictEqual } from 'node:util';
 import { yaml,toml } from '../vendor.js';
 
+// These names belong to Codex. Do not shadow the built-ins with custom tables.
+const builtins=new Map([
+  ['openai','https://api.openai.com/v1'],
+  ['ollama','http://localhost:11434/v1'],
+  ['lmstudio','http://127.0.0.1:1234/v1'],
+]);
+export const isCodexBuiltin=id=>builtins.has(id);
 export function parseToml(text) {
-  try { return toml(text); }
+  let doc;
+  try { doc=toml(text); }
   catch { throw new Error('Invalid Codex TOML. Original preserved.'); }
+  for(const id of builtins.keys()) {
+    if(Object.hasOwn(doc.model_providers??{},id))
+      throw new Error('Reserved Codex provider [model_providers.'+id+']. Review it manually before switching. Original preserved.');
+  }
+  // A bare key beginning with a digit is legal TOML but is not the Codex model setting.
+  if(Object.hasOwn(doc,'4model')) throw new Error('Unexpected Codex key 4model. Review config.toml manually. Original preserved.');
+  return doc;
 }
 function fail() { throw new Error('Cannot safely edit this configuration layout'); }
 export function readCodexConfig(text) {
@@ -60,8 +75,10 @@ export function updateCodexToml(text,pid,model,prov) {
   if(!/^[\w-]+$/.test(pid) || Object.hasOwn(Object.prototype,pid))fail();
   if(prov.wireApi==='chat' || prov.api==='anthropic') throw new Error('Codex requires a Responses-compatible provider');
   const edits=[[['model'],model],[['model_provider'],pid]];
-  const official=pid==='openai' && !prov.key && prov.baseUrl.replace(/\/+$/,'')==='https://api.openai.com/v1';
-  if(!official) {
+  if(builtins.has(pid)) {
+    if(prov.key || prov.baseUrl.replace(/\/+$/,'')!==builtins.get(pid))
+      throw new Error('Codex reserves '+pid+'. Use a separate provider ID such as '+pid+'-custom for a key or custom URL. No changes made.');
+  } else {
     const table=['model_providers',pid];
     const prev=parseToml(text).model_providers?.[pid];
     const fields={name:prev?.name || prov.label || pid,base_url:prov.baseUrl,wire_api:'responses',requires_openai_auth:pid==='openai-codex' && !prov.key};

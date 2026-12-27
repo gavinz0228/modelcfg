@@ -123,3 +123,55 @@ test('legacy state upgrades on write and future formats block all writes',()=>{
   assert.equal(readText(claude),null);
   assert.equal(readText(core.STATE_FILE),future);
 });
+
+test('Codex selects built-ins without overriding them or changing unrelated tables',()=>{
+  const custom='[model_providers.omlx]\nname="oMLX"\nwire_api="responses"\n[model_providers.omlx.http_headers]\nX="keep"\n';
+  seed(codex,custom);
+  for(const pid of ['openai','ollama','lmstudio','openai']){
+    const change=switchAgents('codex',pid,'demo');
+    const text=readText(codex);
+    assert.ok(text.endsWith(custom));
+    assert.equal(core.parseToml(text).model_provider,pid);
+    assert.ok(!text.includes('[model_providers.'+pid));
+    assert.ok(!change.files[0].fields.includes('model_providers.'+pid));
+  }
+});
+test('Codex custom endpoints and keys cannot override built-ins even in a batch',()=>{
+  const original='model="before"\n';
+  seed(codex,original);
+  for(const pid of ['openai','ollama','lmstudio']){
+    for(const override of [{key:'fixture-only'},{baseUrl:'http://localhost:9999/v1'}]){
+      const provider={...core.PRESETS[pid],...override};
+      for(const target of ['codex','all'])
+        assert.throws(()=>switchAgents(target,pid,'demo',{provider}),/Codex reserves/);
+      assert.equal(readText(codex),original);
+      assert.equal(readText(p('.pi/agent/settings.json')),null);
+      assert.equal(history().length,0);
+    }
+  }
+});
+test('duplicate headers, suspicious 4model and reserved tables never enter a restored configuration',()=>{
+  const header='[model_providers.omlx.http_headers]\n';
+  const good='model_provider="openai"\nmodel="original"\n';
+  for(const invalid of [header+header+'[model_providers.omlx]\n'+header,'4model="wrong"\n',
+      '[model_providers."openai"]\nname="custom"\n','[model_providers.ollama.http_headers]\n','model_providers.lmstudio.name="x"\n']){
+    seed(codex,invalid);
+    assert.throws(()=>switchAgents('codex','omlx','demo'),/Codex/);
+    assert.equal(readText(codex),invalid);
+    seed(codex,good);
+    seed(codex+'.modelcfg.bak',invalid);
+    assert.throws(()=>restore('original',{dryRun:true}),/Codex/);
+    assert.equal(readText(codex),good);
+  }
+});
+test('repeated oMLX key changes leave one header table and no reserved provider overrides',()=>{
+  seed(codex,'[model_providers.omlx.http_headers]\nX="preserved"\n');
+  for(const key of ['one','two','three']){
+    core.setProvider('omlx',{key});
+    switchAgents('codex','omlx','sample');
+    switchAgents('codex','openai','sample');
+    core.setProvider('omlx',{key:''});
+    assert.equal(readText(codex).split('[model_providers.omlx.http_headers]').length,2);
+    assert.deepEqual({...core.parseToml(readText(codex)).model_providers.omlx.http_headers},{X:'preserved'});
+  }
+});
