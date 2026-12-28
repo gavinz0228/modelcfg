@@ -302,7 +302,7 @@ skip reporting. The npm update notice is independent. See [privacy](https://mode
 ### Operator setup
 
 Deploy the Worker with the SQLite Durable Object migration in wrangler.jsonc.
-Set a unique random 32–128 character printable ASCII password (no spaces) via
+Set a unique random 10–128 character printable ASCII password (no spaces) via
 `npx wrangler secret put STATS_PASSWORD`. Never commit the value. Visit
 `https://modelcfg.gavindev.com/admin/usage` over HTTPS with username `admin`
 in a private window. Close the window to clear cached HTTP Basic credentials.
