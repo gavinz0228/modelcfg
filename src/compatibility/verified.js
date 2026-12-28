@@ -24,7 +24,8 @@ export const verified = {
   ],
   "hermes": [
     "1.1.1",
-    "1.1.0"
+    "1.1.0",
+    "1.1.2"
   ],
   "claude": [
     "2.1.358",
