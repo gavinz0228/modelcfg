@@ -80,14 +80,26 @@ try {
       await page.selectOption('#choices','DeepSeek-V4-Pro');
       assert.equal(await page.inputValue('#model'),'DeepSeek-V4-Pro');
       await page.click('#test');
-      await page.locator('#health').filter({hasText:'Simulated'}).waitFor();
+      await page.locator('#test-result[data-test-state=success]').filter({hasText:'Simulated'}).waitFor();
+      assert.match(await page.innerText('#test-result'),/42 ms · DeepSeek-V4-Pro/);
       await page.fill('#model','manual/model');
-      assert.doesNotMatch(await page.innerText('#health'),/Simulated/);
+      assert.ok(await page.isHidden('#test-result'));
       await page.click('#review');
       assert.match(await page.innerText('#panel'),/Hermes.*manual\/model/);
       await page.keyboard.press('Escape');
       await page.waitForSelector('#modal',{state:'hidden'});
       assert.equal(await page.inputValue('#model'),'manual/model');
+    }else{
+      await page.fill('#model','fixture');
+      await page.route('**/api/test',route=>route.fulfill({status:502,json:{error:'Offline'}}));
+      await page.click('#test');
+      await page.locator('#test-result[data-test-state=failure]').waitFor();
+      assert.match(await page.innerText('#test-result'),/Test failed.*Offline/s);
+      await fit();
+      await page.route('**/api/test',route=>route.fulfill({json:{ms:123}}));
+      await page.click('#test');
+      await page.locator('#test-result[data-test-state=success]').waitFor();
+      assert.match(await page.innerText('#test-result'),/Connection successful.*123 ms · fixture/s);
     }
     if(mobile){
       await fit();

@@ -126,7 +126,7 @@ function agentView(){
     '<div class="line"><label>Provider<select id="provider" required></select></label>'+action('reload-models','Refresh models','refresh','icon')+'</div>'+
     '<div class="model-field"><label for="model">Model</label><div class="model-input"><input id="model" required list="models" placeholder="Search or type a model ID" autocomplete="off" autocapitalize="off" spellcheck="false"><datalist id="models"></datalist>'+
     '<span class="picker" hidden>'+icon('down',16)+'<select id="choices" aria-label="Choose a detected model"></select></span></div></div>'+
-    '<p id="health" role="status"></p><div class="pair"><button type="button" id="test" data-act="test">Test</button><button class="primary" id="review">Review '+icon('arrow')+'</button></div>'+
+    '<p id="health" role="status"></p><div id="test-result" role="status" aria-atomic="true" hidden></div><div class="pair"><button type="button" id="test" data-act="test">Test</button><button class="primary" id="review">Review '+icon('arrow')+'</button></div>'+
     '<div class="hint">'+icon('shield',15)+(demo()?'No files will change':'Saved to History before applying')+'</div></form></section></div>'+(quick?'':providerChips());
 }
 function markSelection(id){
@@ -146,8 +146,32 @@ function choose(id,open=false){
   updateModels(false,cur?.provider===$('#provider').value?cur.model:'');
   if(open && narrow.matches && !sheet.open)sheet.showModal();
 }
+function clearTest(box){
+  box.hidden=true;
+  box.replaceChildren();
+}
+async function runTest(box,request){
+  const title=document.createElement('strong'),detail=document.createElement('span');
+  box.replaceChildren(title,detail);
+  box.hidden=false;
+  const show=(state,label,message)=>{
+    box.dataset.testState=state;
+    title.textContent=label;
+    detail.textContent=message;
+    box.scrollIntoView({block:'nearest'});
+  };
+  show('pending','Testing connection…','Waiting for a response');
+  try{
+    const result=await request();
+    if(!title.isConnected)return;
+    show('success',demo()?'Simulated connection':'Connection successful',result.ms+' ms · '+result.model);
+  }catch(e){
+    if(title.isConnected)show('failure','Test failed',e.message);
+  }
+}
 async function updateModels(force=false,initial=''){
   const seq=++selection,pid=$('#provider').value,input=$('#model');
+  clearTest($('#test-result'));
   input.value=initial||'';$('#models').replaceChildren();
   const picker=$('#choices');
   picker.parentElement.hidden=true;
@@ -156,7 +180,7 @@ async function updateModels(force=false,initial=''){
   let edited=false,summary='Checking models…';
   const syncPicker=()=>{
     picker.value=input.value;
-    if(edited)$('#health').textContent=summary;
+    if(edited)clearTest($('#test-result'));
   };
   input.oninput=()=>{edited=true;syncPicker()};
   picker.onchange=()=>{
@@ -247,7 +271,8 @@ function editProvider(id){
     (demo()?'<p>Demo changes stay in this tab. API keys are disabled.</p>':field('API key','key','', 'type="password" autocomplete="new-password" placeholder="'+escape(p.hasKey?p.keyMask+' · Leave blank to keep':'Optional')+'"')+
     (p.hasKey?'<label class="check"><input type="checkbox" name="clear"> Clear saved key and managed copies</label>':''))+
     (id?'<div class="pair">'+action('delete','Remove','','danger')+(p.isPreset?action('reset','Reset'):'')+action('verify','Test')+'</div>':'')+
-    '<p id="feedback" role="status"></p><div class="actions">'+action('close','Cancel')+'<button class="primary">Save provider</button></div></form>');
+    '<div id="feedback" role="status" aria-atomic="true" hidden></div><div class="actions">'+action('close','Cancel')+'<button class="primary">Save provider</button></div></form>');
+  $('#provider-form').oninput=()=>clearTest($('#feedback'));
 }
 let presets;
 async function saveProvider(op){
@@ -259,14 +284,16 @@ async function saveProvider(op){
   if(data.get('clear'))value.key='';
   else if(data.get('key'))value.key=data.get('key');
   if(op==='verify'){
-    const prev=state.providers[id];
-    if(value.key!==undefined||prev.baseUrl!==value.baseUrl||prev.api!==value.api||(prev.wireApi||'')!==value.wireApi)throw Error('Save changes before testing');
-    const feedback=$('#feedback');feedback.textContent='Testing…';
-    if(demo()){feedback.textContent='Simulated · 42 ms';return}
-    const list=await models(id,true);
-    if(!list.models.length)throw Error(list.error||'No models returned');
-    const r=await api('test','POST',{provider:id,model:list.models[0]});
-    feedback.textContent='Connected · '+r.ms+' ms';return;
+    return runTest($('#feedback'),async()=>{
+      const prev=state.providers[id];
+      if(value.key!==undefined||prev.baseUrl!==value.baseUrl||prev.api!==value.api||(prev.wireApi||'')!==value.wireApi)throw Error('Save changes before testing');
+      if(demo())return {ms:42,model:id};
+      const list=await models(id,true);
+      if(!list.models.length)throw Error(list.error||'No models returned');
+      const model=list.models[0];
+      const {ms}=await api('test','POST',{provider:id,model});
+      return {ms,model};
+    });
   }
   if(op!=='save'&&!confirm((op==='reset'?'Reset ':'Remove ')+id+' and its managed keys?'))return;
   if(demo()){
@@ -330,14 +357,11 @@ async function perform(key,el){
   if(key==='refresh')return render(true);
   if(key==='reload-models')return updateModels(true,$('#model').value);
   if(key==='test'){
-    const data=selectionData();
-    const note=$('#health'),seq=selection;
-    note.textContent='Testing…';
-    try{
-      const result=demo()?{ms:42}:await api('test','POST',data);
-      if(seq===selection&&$('#model')?.value.trim()===data.model)note.textContent=(demo()?'Simulated':'Connected')+' · '+result.ms+' ms';
-    }catch(e){if(seq===selection&&$('#model')?.value.trim()===data.model)note.textContent=e.message;}
-    return;
+    return runTest($('#test-result'),async()=>{
+      const data=selectionData();
+      const {ms}=demo()?{ms:42}:await api('test','POST',data);
+      return {ms,model:data.model};
+    });
   }
   if(key==='original')return review('original');
   if(key==='switch')return review();
