@@ -316,3 +316,20 @@ nav [aria-current] svg,.switch-head h2 svg{color:var(--accent)}
   .item.agent,.columns{grid-template-columns:148px minmax(0,1.4fr) minmax(0,1fr) 16px;padding-inline:12px;gap:9px}
   .agent .identity{gap:7px}
 }
+
+#health:has(+ #test-result:not([hidden])){display:none}
+[data-test-state]:not([hidden]){
+  display:grid;grid-template-columns:24px minmax(0,1fr);gap:2px 10px;
+  padding:12px;border-radius:9px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);
+  background:var(--soft);color:var(--fg);overflow-wrap:anywhere;scroll-margin:12px
+}
+[data-test-state]::before{
+  content:'…';grid-row:span 2;border:1.5px solid currentColor;border-radius:50%;
+  height:22px;text-align:center;font:bold 16px/20px system-ui
+}
+[data-test-state] strong{font-size:15px}
+[data-test-state] span{font-size:13px;color:var(--fg);font-variant-numeric:tabular-nums}
+[data-test-state=success]:not([hidden]){background:var(--tint);color:var(--accent)}
+[data-test-state=success]::before{content:'✓'}
+[data-test-state=failure]:not([hidden]){background:color-mix(in srgb,var(--error) 10%,var(--panel));color:var(--error)}
+[data-test-state=failure]::before{content:'!'}
