@@ -62,7 +62,7 @@ export async function record(req,env) {
 const headers={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex','Referrer-Policy':'no-referrer',
   'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'"};
 async function authorized(req,secret){
-  if(!/^[!-~]{32,128}$/.test(secret||''))return false;
+  if(!/^[!-~]{10,128}$/.test(secret||''))return false;
   const digest=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)));
   const [a,b]=await Promise.all([digest(req.headers.get('authorization')||''),digest('Basic '+btoa('admin:'+secret))]);
   return a.reduce((diff,x,i)=>diff|(x^b[i]),0)===0;

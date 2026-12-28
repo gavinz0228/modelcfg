@@ -64,6 +64,18 @@ test('counters reject arbitrary payloads, aggregate duplicates and expire old ro
   db.close();
 });
 
+test('admin accepts 10–128 printable ASCII characters without spaces',async t=>{
+  const {env}=setup();
+  t.mock.method(globalThis,'fetch',async()=>Response.json({}));
+  for(const [password,status] of [['x'.repeat(9),401],['x'.repeat(10),200],
+    ['x'.repeat(128),200],['x'.repeat(129),401],['12345 6789',401]]){
+    env.STATS_PASSWORD=password;
+    const headers={Authorization:'Basic '+btoa('admin:'+password)};
+    const response=await worker.fetch(new Request(origin+'/admin/usage',{headers}),env);
+    assert.equal(response.status,status);
+  }
+});
+
 test('admin fails closed before reading data and escapes untrusted release content',async t=>{
   const {env,db}=setup();
   const open=(pass,settings=env)=>worker.fetch(new Request(origin+'/admin/usage',{headers:{Authorization:'Basic '+btoa('admin:'+pass)}}),settings);
