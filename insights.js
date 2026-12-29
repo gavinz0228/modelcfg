@@ -2,19 +2,40 @@
 const day = ms => new Date(ms).toISOString().slice(0,10);
 const span = 86400000;
 const version = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
+const CACHE_TTL_MS = 10 * 60 * 1000;
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+}[ch]));
 
 export class DailyCounts {
   constructor(ctx) {
     this.sql = ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS counts (date TEXT, kind TEXT, n INTEGER, PRIMARY KEY(date,kind))');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, body TEXT, at INTEGER)');
   }
   async fetch(req) {
     const now = Date.now(), today = day(now), start = day(now-29*span);
     const sql = this.sql;
+    const path = new URL(req.url).pathname;
+    if(path.startsWith('/cache/')){
+      const key = path.slice('/cache/'.length);
+      if(!['npm','github'].includes(key)) return new Response(null,{status:400});
+      if(req.method==='GET'){
+        const rows = sql.exec('SELECT body,at FROM cache WHERE key=?',key).toArray();
+        return Response.json(rows[0] ?? null);
+      }
+      if(req.method==='PUT'){
+        const body = await req.text();
+        sql.exec('INSERT INTO cache VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET body=excluded.body, at=excluded.at',key,body,now);
+        return new Response(null,{status:204});
+      }
+      return new Response(null,{status:405});
+    }
     sql.exec('DELETE FROM counts WHERE date < ?',start);
     if(req.method==='GET')
       return Response.json(sql.exec('SELECT date,kind,n FROM counts ORDER BY date DESC,kind').toArray());
-    const kind = new URL(req.url).pathname.slice(1);
+    const kind = path.slice(1);
     if(version.test(kind)){
       const used = sql.exec('SELECT count(*) AS n FROM counts WHERE date=?',today).one().n;
       if(used>=64 && !sql.exec('SELECT 1 FROM counts WHERE date=? AND kind=?',today,kind).toArray().length)
@@ -68,51 +89,132 @@ async function authorized(req,secret){
   return a.reduce((diff,x,i)=>diff|(x^b[i]),0)===0;
 }
 
-async function upstream(url){
+// Cloudflare Workers forbids redirect:'error' without a compat flag; 'manual' rejects 3xx via !r.ok.
+async function upstream(url,extraHeaders={}){
   try{
-    const r=await fetch(url,{headers:{'User-Agent':'modelcfg-stats'},signal:AbortSignal.timeout(4500),redirect:'error'});
-    return r.ok?await r.json():null;
-  }catch{return null}
+    const r=await fetch(url,{
+      headers:{'User-Agent':'modelcfg-stats','Accept':'application/json',...extraHeaders},
+      signal:AbortSignal.timeout(4500),
+      redirect:'manual',
+    });
+    if(!r.ok) return {data:null,error:`HTTP ${r.status}`};
+    return {data:await r.json(),error:null};
+  }catch(e){
+    return {data:null,error:String(e?.message||e||'fetch failed')};
+  }
+}
+
+async function cachedUpstream(env,key,url,extraHeaders={},force=false){
+  const stub = store(env);
+  let cached = null;
+  try{
+    cached = await stub.fetch('https://internal/cache/'+key).then(r=>r.ok?r.json():null);
+  }catch{}
+  if(!force && cached && Number.isFinite(cached.at) && Date.now()-cached.at < CACHE_TTL_MS){
+    try{ return {data:JSON.parse(cached.body),error:null,cachedAt:cached.at,fromCache:true}; }catch{}
+  }
+  const fresh = await upstream(url,extraHeaders);
+  if(fresh.data){
+    try{
+      await stub.fetch('https://internal/cache/'+key,{method:'PUT',body:JSON.stringify(fresh.data)});
+    }catch{}
+    return {data:fresh.data,error:null,cachedAt:Date.now(),fromCache:false};
+  }
+  if(cached){
+    try{ return {data:JSON.parse(cached.body),error:fresh.error,cachedAt:cached.at,fromCache:true}; }catch{}
+  }
+  return {data:null,error:fresh.error,cachedAt:null,fromCache:false};
 }
 
 export async function admin(req,env){
-  if(req.method!=='GET'||new URL(req.url).protocol!=='https:'||!env.STATS_PASSWORD||!env.COUNTS)
+  const u=new URL(req.url);
+  if(req.method!=='GET'||u.protocol!=='https:'||!env.STATS_PASSWORD||!env.COUNTS)
     return new Response(null,{status:404,headers});
   if(!await authorized(req,env.STATS_PASSWORD))
     return new Response(null,{status:401,headers:{...headers,'WWW-Authenticate':'Basic realm="modelcfg admin"'}});
-  const [rows,npm,release]=await Promise.all([
+  const force = u.searchParams.get('refresh') === '1';
+  const ghHeaders = env.GITHUB_TOKEN ? {Authorization:'Bearer '+env.GITHUB_TOKEN} : {};
+  const [rows,npmRes,ghRes]=await Promise.all([
     store(env).fetch('https://internal/').then(r=>r.json()),
-    upstream('https://api.npmjs.org/downloads/range/last-month/modelcfg'),
-    upstream('https://api.github.com/repos/gavinz0228/modelcfg/releases/latest')
+    cachedUpstream(env,'npm','https://api.npmjs.org/downloads/range/last-month/modelcfg',{},force),
+    cachedUpstream(env,'github','https://api.github.com/repos/gavinz0228/modelcfg/releases?per_page=100',ghHeaders,force),
   ]);
-  return new Response(dashboard(rows,npm,release),{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
+  return new Response(dashboard(rows,npmRes.data,ghRes.data,Date.now(),{
+    npmError:npmRes.error,ghError:ghRes.error,
+    npmCachedAt:npmRes.fromCache?npmRes.cachedAt:null,
+    ghCachedAt:ghRes.fromCache?ghRes.cachedAt:null,
+  }),{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}});
 }
 
-export function dashboard(rows,npm,release,now=Date.now()){
+function summarizeReleases(releaseOrList){
+  const list = Array.isArray(releaseOrList)
+    ? releaseOrList
+    : (releaseOrList && typeof releaseOrList === 'object' && releaseOrList.tag_name ? [releaseOrList] : []);
+  if(!list.length) return '';
+  let exe=0, zip=0, dmg=0;
+  for(const rel of list){
+    if(!Array.isArray(rel?.assets)) continue;
+    for(const a of rel.assets){
+      const n = a?.download_count;
+      if(!Number.isSafeInteger(n) || n < 0) continue;
+      const name = String(a?.name || '');
+      if(name === 'modelcfg.exe') exe += n;
+      else if(name.endsWith('.zip')) zip += n;
+      else if(name.endsWith('.dmg')) dmg += n;
+    }
+  }
+  const latest = list[0];
+  const tag = typeof latest?.tag_name === 'string' && latest.tag_name.startsWith('v') && version.test(latest.tag_name.slice(1))
+    ? latest.tag_name : '';
+  const parts = [`exe · ${exe}`, `zip · ${zip}`];
+  if(dmg > 0) parts.push(`dmg · ${dmg}`);
+  const total = exe + zip + dmg;
+  const latestParts = tag && Array.isArray(latest.assets)
+    ? latest.assets
+        .filter(a => Number.isSafeInteger(a?.download_count) && (a.name === 'modelcfg.exe' || String(a.name).endsWith('.zip') || String(a.name).endsWith('.dmg')))
+        .map(a => `${esc(a.name)} · ${a.download_count}`)
+    : [];
+  const latestSuffix = latestParts.length ? ` (${esc(tag)}: ${latestParts.join(' / ')})` : '';
+  return `${total} total (${parts.join(' / ')})${latestSuffix}`;
+}
+
+export function dashboard(rows,npm,release,now=Date.now(),meta={}){
   const days=Array.from({length:30},(_,i)=>day(now-i*span));
   const byDay=new Map(days.map(d=>[d,{visit:0,view:0,missing:0,probe:0,cli:0,versions:[]}]));
   for(const {date,kind,n} of rows){
     const row=byDay.get(date);
     if(!row||!Number.isSafeInteger(n))continue;
-    if(version.test(kind)){row.cli+=n;row.versions.push(kind+' × '+n)}
+    if(version.test(kind)){row.cli+=n;row.versions.push(esc(kind)+' × '+n)}
     else if(['visit','view','missing','probe'].includes(kind))row[kind]=n;
   }
+  let npm30d = 0, hasNpm = false;
   for(const item of Array.isArray(npm?.downloads)?npm.downloads:[]){
-    if(byDay.has(item?.day)&&Number.isSafeInteger(item.downloads))byDay.get(item.day).npm=item.downloads;
+    if(byDay.has(item?.day)&&Number.isSafeInteger(item.downloads)){
+      byDay.get(item.day).npm=item.downloads;
+      npm30d += item.downloads;
+      hasNpm = true;
+    }
   }
-  const tag=release?.tag_name;
-  const downloads=typeof tag==='string'&&tag.startsWith('v')&&version.test(tag.slice(1))&&Array.isArray(release.assets)
-    ?release.assets.filter(a=>Number.isSafeInteger(a?.download_count)&&['modelcfg.exe','modelcfg-'+tag.slice(1)+'.zip'].includes(a.name))
-      .map(a=>a.name+' · '+a.download_count).join(' / '):'';
+  const downloads = summarizeReleases(release);
+  const ghText = downloads
+    ? (meta.ghCachedAt ? `${downloads} · cached` : downloads)
+    : `unavailable${meta.ghError ? ` (${esc(meta.ghError)})` : ''}`;
   const today=byDay.get(days[0]);
   const latest=days.find(d=>byDay.get(d).npm!=null);
+  const npmLabel = latest
+    ? `npm · ${esc(latest)} (30d: ${npm30d})`
+    : `npm · unavailable${meta.npmError ? ` (${esc(meta.npmError)})` : ''}`;
   const cells=days.map(d=>{
     const r=byDay.get(d);
     return '<tr>'+[d,r.npm??'—',r.visit,r.visit+r.view,r.cli,r.versions.join(', ')||'—',r.probe,r.missing]
       .map(v=>'<td>'+v+'</td>').join('')+'</tr>';
   }).join('');
-  const cards=[['npm · '+(latest||'unavailable'),byDay.get(latest)?.npm??'—'],['Browsers today',today.visit],
-    ['Opted-in installs today',today.cli],['404s today',today.missing+today.probe]];
+  const cards=[
+    [npmLabel, hasNpm ? (byDay.get(latest)?.npm ?? '—') : '—'],
+    ['Browsers today',today.visit],
+    ['Opted-in installs today',today.cli],
+    ['404s today',today.missing+today.probe],
+  ];
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>modelcfg · Usage</title><style>
 body{background:#f4f7f5;color:#15392f;font:15px/1.55 system-ui;margin:4vw auto;width:min(94%,1160px)}
@@ -122,7 +224,7 @@ article,div{background:white;border:1px solid #d7e4de;border-radius:16px;overflo
 article:first-child{background:#144d40;color:white}b{display:block;font-size:32px}table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 td,th{padding:12px;border-bottom:1px solid #e8eeeb}th,tr:hover{background:#e3f2eb}p{color:#4e665f}
 </style><small>MODELCFG / ADMIN</small><h1>Usage over 30 days</h1>
-<p>UTC · Today is partial. npm reports completed days. GitHub release downloads, lifetime · ${downloads||'unavailable'}</p>
+<p>UTC · Today is partial. npm reports completed days. GitHub release downloads, lifetime · ${ghText}</p>
 <section>${cards.map(([label,n])=>'<article>'+label+'<b>'+n+'</b></article>').join('')}</section>
 <p>Browser counts use a local date marker. CLI counts are voluntary daily reports, grouped by modelcfg version. Neither identifies people.</p>
 <div><table><thead><tr><th>UTC day</th><th>npm</th><th>Browsers</th><th>Views</th><th>CLI</th><th>Versions</th><th>Likely probes</th><th>Other 404s</th></tr></thead><tbody>${cells}</tbody></table></div>

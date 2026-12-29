@@ -95,6 +95,40 @@ test('admin fails closed before reading data and escapes untrusted release conte
   db.close();
 });
 
+test('admin uses workerd-safe redirect:manual, aggregates lifetime releases, and falls back to cache',async t=>{
+  const {env,db}=setup();
+  let seenInit=null;
+  const releases=[
+    {tag_name:'v0.4.1',assets:[{name:'modelcfg.exe',download_count:2},{name:'modelcfg-0.4.1.zip',download_count:7},{name:'modelcfg-macos-arm64.dmg',download_count:1}]},
+    {tag_name:'v0.4.0',assets:[{name:'modelcfg.exe',download_count:5},{name:'modelcfg-0.4.0.zip',download_count:3},{name:'modelcfg-macos-arm64.dmg',download_count:5}]},
+  ];
+  const today=new Date().toISOString().slice(0,10);
+  let mode='ok';
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    seenInit=init;
+    if(mode==='fail') return new Response('rate limited',{status:403});
+    if(String(url).includes('npmjs')) return Response.json({downloads:[{day:today,downloads:106}]});
+    return Response.json(releases);
+  });
+  const call=(q='')=>worker.fetch(new Request(origin+'/admin/usage'+q,{headers:{Authorization:'Basic '+btoa('admin:'+secret)}}),env);
+  const r1=await call();
+  assert.equal(r1.status,200);
+  assert.equal(seenInit.redirect,'manual');
+  const html1=await r1.text();
+  assert.match(html1,/106/);
+  assert.match(html1,/23 total \(exe · 7 \/ zip · 10 \/ dmg · 6\) \(v0\.4\.1: modelcfg\.exe · 2 \/ modelcfg-0\.4\.1\.zip · 7 \/ modelcfg-macos-arm64\.dmg · 1\)/);
+
+  // Forced refresh when upstream returns 403 falls back to cached snapshot
+  mode='fail';
+  const r2=await call('?refresh=1');
+  assert.equal(r2.status,200);
+  const html2=await r2.text();
+  assert.match(html2,/106/);
+  assert.match(html2,/23 total/);
+  assert.match(html2,/cached/);
+  db.close();
+});
+
 test('favicon resolves, genuine misses stay 404, paths are not retained',async()=>{
   const {env,db}=setup();
   const jobs=[];
