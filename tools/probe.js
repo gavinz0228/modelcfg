@@ -16,7 +16,14 @@ const commands={
   claude:['doctor'],hermes:['config','show'],openclaw:['config','validate']
 };
 const route=['copilot','qwen'].includes(id)?await (await import('./route-probe.js')).localRoute():null;
+const hermesConfig=path.join(home,'.hermes','config.yaml');
+const hermesFixture='updates:\n  check: false\n';
 try {
+  if(id==='hermes'){
+    // Hermes checks upstream synchronously even for --version.
+    fs.mkdirSync(path.dirname(hermesConfig),{recursive:true});
+    fs.writeFileSync(hermesConfig,hermesFixture);
+  }
   const core=await import('../core.js');
   const adapter=core.adapters[id];
   const banner=spawnSync(id,['--version'],{encoding:'utf8',cwd:home,timeout:15000});
@@ -52,6 +59,7 @@ try {
   }
   core.restore(applied.id);
   assert.equal(adapter.read()?.model??null,null);
+  if(id==='hermes')assert.equal(fs.readFileSync(hermesConfig,'utf8'),hermesFixture);
   if(id==='codex'){
     // Load each generated file with the actual upstream parser, not only its JSON schema.
     for(const providerId of ['openai','ollama','lmstudio','omlx','openai-custom','omlx']){
