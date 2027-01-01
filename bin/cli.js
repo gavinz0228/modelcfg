@@ -10,7 +10,7 @@ import {
   HOME, STATE_DIR,
   state, publicProviders, setProvider, deleteProvider, resetPreset, resolveProvider,
   adapters, agentStatus, history, restore, switchAgents, fetchModels, modelMeta, pingProvider,
-  sanitizeId, maskKey, backups, restoreAll,
+  sanitizeId, maskKey, backups, restoreAll, purgeHistory,
 } from '../core.js';
 
 const C = {
@@ -37,6 +37,36 @@ async function askLine(question) {
   inputLines ??= getRL()[Symbol.asyncIterator]();
   const {done,value}=await inputLines.next();
   return done?null:value.trim();
+}
+
+// API keys are typed without echo.
+async function askSecret(question) {
+  if (!process.stdin.isTTY) return askLine(question);
+  closeRL();
+  process.stdout.write(question);
+  return new Promise(resolve => {
+    let value = '';
+    const done = result => {
+      process.stdin.setRawMode(false);
+      process.stdin.off('data', onData);
+      process.stdin.pause();
+      process.stdout.write('\n');
+      resolve(result);
+    };
+    const onData = buf => {
+      // Drop the bracketed-paste markers and arrow keys some terminals send.
+      for (const ch of buf.toString().replace(/\x1b\[[0-9;]*[~A-Za-z]/g, '')) {
+        if (ch === '\r' || ch === '\n') return done(value.trim());
+        if (ch === '\x03' || ch === '\x04' || ch === '\x1b') return done(null);
+        if (ch === '\x7f' || ch === '\b') value = value.slice(0, -1);
+        else if (ch === '\x15') value = '';
+        else if (ch >= ' ') value += ch;
+      }
+    };
+    process.stdin.setRawMode(true);
+    process.stdin.resume();
+    process.stdin.on('data', onData);
+  });
 }
 
 function trunc(str, max) {
@@ -221,13 +251,19 @@ function resolveAgentId(name) {
 function showPlan(change) {
   if(JSON_MODE)return console.log(JSON.stringify(change,null,2));
   if(change.skipped?.length)console.log('Skipped uninstalled agents · '+change.skipped.join(', '));
+  for(const u of change.unsupported??[])console.log(c('amber','Left unchanged · '+u.label+' '+u.reason));
   if(!change.files.length)return console.log('No changes');
   console.log(change.dryRun?'Preview · no files written':'Snapshot '+change.id);
   for(const e of change.files)console.log('  '+e.kind+' '+e.file+'  '+c('dim',e.fields.join(', ')));
   if(change.dryRun)console.log('Revision '+change.revision);
 }
+function reportPurge(done) {
+  if(JSON_MODE)return console.log(JSON.stringify(done));
+  console.log('Deleted '+done.snapshots+' snapshots and '+done.copies+' backup copies holding keys. Earlier changes can no longer be undone.');
+}
 function doSwitch(agentId,pid,model) {
   const change=switchAgents(agentId,pid,model,{dryRun,includeMissing,expectedPlan});
+  if(JSON_MODE && !dryRun)for(const u of change.unsupported)console.error('Left unchanged · '+u.label+' '+u.reason);
   if(JSON_MODE && !dryRun)return console.log(JSON.stringify(agentId==='all'?change.result:change.result[0],null,2));
   for(const row of change.result)if(!JSON_MODE)console.log('  '+row.label+' → '+pid+'/'+model+' · '+row.status);
   showPlan(change);
@@ -316,13 +352,17 @@ function installMode() {
   if (process.env.LLMS_INSTALL_MODE) return process.env.LLMS_INSTALL_MODE;
   if (/\.exe$/i.test(SELF)) return 'winget';
   try {
-    const real = fs.realpathSync(SELF);
-    if (/[/\\](Cellar|homebrew)[/\\]/i.test(real)) return 'brew';
-    if (/[/\\]scoop[/\\]/i.test(real)) return 'scoop';
-    return /[/\\]node_modules[/\\]/.test(real) ? 'npm' : 'git';
+    return modeForPath(fs.realpathSync(SELF));
   } catch {
     return 'npm';
   }
+}
+
+// npm under a Homebrew Node also lives below /opt/homebrew, so only the formula's own Cellar means brew.
+function modeForPath(real) {
+  if (/[/\\]Cellar[/\\]modelcfg[/\\]/i.test(real)) return 'brew';
+  if (/[/\\]scoop[/\\]/i.test(real)) return 'scoop';
+  return /[/\\]node_modules[/\\]/.test(real) ? 'npm' : 'git';
 }
 
 function semverGt(a, b) {
@@ -438,10 +478,10 @@ ${c('bold', 'Web UI & Diagnostics')}
 ${c('bold', 'API Keys & Providers')}
   modelcfg keys                         list keys per provider (masked)
   modelcfg key <provider> [key]         set/update key (prompted if omitted; empty clears)
-  modelcfg key-rm <provider>            clear key
+  modelcfg key-rm <provider> [--purge]  clear key (--purge also deletes snapshots)
   modelcfg providers                    list providers
   modelcfg models [provider]            list models (interactive provider pick if omitted)
-  modelcfg add <pid> [url=.. label=.. key=.. api=..]   add/update provider
+  modelcfg add <pid> [url=.. anthropic_url=.. key=..]  add/update provider
   modelcfg set <pid> [same as add]      update provider
   modelcfg reset <provider>             reset a built-in preset to defaults
   modelcfg rm <provider>                remove provider
@@ -453,6 +493,7 @@ ${c('bold', 'State & Backups')}
   modelcfg doctor                       check versions and configuration
   modelcfg diff [agent|all] <p>/<m>     preview a change without writing
   modelcfg history                      list snapshots, newest first
+  modelcfg history purge                delete all snapshots (they can contain keys)
   modelcfg undo                         reverse the most recent change
   modelcfg restore [id]                 restore the original setup or a snapshot
   --dry-run  --revision=<preview hash>  preview or apply a reviewed operation
@@ -495,6 +536,8 @@ try {
     if(JSON_MODE)console.log(JSON.stringify(rows,null,2));
     else for(const row of rows)console.log([row.label,row.version||'—',row.status,row.valid?'valid':'invalid',row.configPath,row.reason].join('  '));
     if(rows.some(row=>!row.valid||['incompatible','unknown'].includes(row.status)))process.exitCode=1;
+  } else if(cmd==='history' && args[0]==='purge'){
+    reportPurge(purgeHistory(Object.values(state.providers).map(p=>p.key)));
   } else if(cmd==='history'){
     const rows=history();
     if(JSON_MODE)console.log(JSON.stringify(rows,null,2));
@@ -525,19 +568,22 @@ try {
     if (!pid || Array.isArray(pid)) throw new Error(`unknown provider: ${rawPid}`);
     let k = args.slice(1).join(' ');
     if (!k) {
-      const typed = await askLine('key (empty clears): ');
+      const typed = await askSecret('key (hidden, empty clears): ');
       if(typed===null)throw new Error('Key input cancelled. No changes.');
       k = typed.trim();
     }
     setProvider(pid, { key: k });
     console.log(`  ${c('green', '✓')} ${pid} key: ${formatKeyMask(state.providers[pid].key)}`);
   } else if (cmd === 'key-rm' || cmd === 'unset-key') {
-    const rawPid = args[0];
+    const rawPid = args.find(a => a !== '--purge');
     if (!rawPid) throw new Error('usage: key-rm <provider>');
     const pid = state.providers[rawPid] ? rawPid : fuzzyProvider(rawPid);
     if (!pid || Array.isArray(pid)) throw new Error(`unknown provider: ${rawPid}`);
+    const oldKey = state.providers[pid].key;
     setProvider(pid, { key: '' });
     console.log(`  ${c('green', '✓')} ${pid} key cleared`);
+    if (args.includes('--purge')) reportPurge(purgeHistory([oldKey]));
+    else if (oldKey) console.log(c('dim', `  History snapshots may still hold it. Delete them with: ${PKG.name} history purge`));
   } else if (cmd === 'models') {
     let pid = args[0];
     if (!pid) {
@@ -563,10 +609,12 @@ try {
   } else if (cmd === 'test') {
     let pid = args[0];
     let model = args[1];
+    let agent;
     const maybeAgent = pid ? resolveAgentId(pid) : '';
     if (maybeAgent && adapters[maybeAgent]) {
       const cur = adapters[maybeAgent].read();
       if (!cur?.provider) throw new Error(`${adapters[maybeAgent].label} has no provider/model set`);
+      agent = maybeAgent;
       pid = cur.provider;
       model = model || cur.model;
     }
@@ -594,9 +642,9 @@ try {
         }
       }
       if (pid && model) {
-        const r = await pingProvider(pid, model);
+        const r = await pingProvider(pid, model, { agent });
         if (JSON_MODE) console.log(JSON.stringify(r, null, 2));
-        else console.log(`  ${c('green', '✓')} ${c('cyan', r.provider)}/${r.model} ${c('dim', r.ms + 'ms')} → ${c('bold', JSON.stringify(r.reply))}`);
+        else console.log(`  ${c('green', '✓')} ${c('cyan', r.provider)}/${r.model} ${c('dim', r.protocol + ' ' + r.ms + 'ms')} → ${c('bold', JSON.stringify(r.reply))}`);
       }
     }
   } else if (cmd === 'backups' || cmd === 'bak') {
@@ -609,7 +657,7 @@ try {
   } else if (cmd === 'update' || cmd === 'self-update' || cmd === 'upgrade') {
     await selfUpdate();
   } else if (cmd === 'set' || cmd === 'add') {
-    if (!args[0]) throw new Error('usage: add <provider> [label=.. url=.. key=.. api=.. wire=..]');
+    if (!args[0]) throw new Error('usage: add <provider> [label=.. url=.. key=.. api=.. wire=.. anthropic_url=..]');
     const fields = {};
     for (const kv of args.slice(1)) {
       const i = kv.indexOf('=');
@@ -620,6 +668,7 @@ try {
       else if (k === 'key') fields.key = v;
       else if (k === 'api') fields.api = v;
       else if (k === 'wire' || k === 'wireApi') fields.wireApi = v;
+      else if (/^anthropic[_-]?url$/i.test(k)) fields.anthropicUrl = v;
       else throw new Error(`unknown field: ${k}`);
     }
     const saved = setProvider(args[0], fields);
@@ -651,7 +700,7 @@ try {
     if(!serverMod)throw new Error('Web UI requires the npm or zip distribution');
     keepAlive = true;
     const { server, port: boundPort, host: boundHost } = await serverMod.startServer({ port, host });
-    const url = `http://${boundHost}:${boundPort}`;
+    const url = `http://${boundHost.includes(':') ? `[${boundHost}]` : boundHost}:${boundPort}`;
     if (shouldOpen) openBrowser(url);
     const stop = () => { server.close(() => process.exit(0)); };
     process.on('SIGINT', stop);

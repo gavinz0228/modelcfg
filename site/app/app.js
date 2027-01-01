@@ -267,9 +267,11 @@ function editProvider(id){
   const field=(label,key,value,attrs='')=>'<label>'+label+'<input name="'+key+'" value="'+escape(value)+'" '+attrs+'></label>';
   dialog(id?'Edit provider':'Add provider','<form id="provider-form"><div class="pair">'+field('ID','id',id,id?'readonly':'required pattern="[A-Za-z0-9_\\-]+"')+
     field('Name','label',p.label,'required')+'</div>'+field('Base URL','baseUrl',p.baseUrl,'required type="url" placeholder="http://localhost:2345/v1"')+
+    field('Anthropic URL (optional)','anthropicUrl',p.anthropicUrl,'type="url" placeholder="For Claude Code, if it differs"')+
     '<label>Protocol<select name="protocol">'+opt('openai','OpenAI compatible',p.api)+opt('chat','Chat Completions',p.wireApi)+opt('responses','Responses',p.wireApi)+opt('anthropic','Anthropic Messages',p.api)+'</select></label>'+
     (demo()?'<p>Demo changes stay in this tab. API keys are disabled.</p>':field('API key','key','', 'type="password" autocomplete="new-password" placeholder="'+escape(p.hasKey?p.keyMask+' · Leave blank to keep':'Optional')+'"')+
-    (p.hasKey?'<label class="check"><input type="checkbox" name="clear"> Clear saved key and managed copies</label>':''))+
+    (p.hasKey?'<label class="check"><input type="checkbox" name="clear"> Clear saved key and managed copies</label>'+
+    '<label class="check"><input type="checkbox" name="purge"> With it, delete all History snapshots (no undo)</label>':''))+
     (id?'<div class="pair">'+action('delete','Remove','','danger')+(p.isPreset?action('reset','Reset'):'')+action('verify','Test')+'</div>':'')+
     '<div id="feedback" role="status" aria-atomic="true" hidden></div><div class="actions">'+action('close','Cancel')+'<button class="primary">Save provider</button></div></form>');
   $('#provider-form').oninput=()=>clearTest($('#feedback'));
@@ -280,13 +282,13 @@ async function saveProvider(op){
   const id=String(data.get('id')).trim();
   if(!/^[\w-]+$/.test(id)||Object.hasOwn(Object.prototype,id)||(!editing&&Object.hasOwn(state.providers,id)))throw Error('Use a unique provider ID');
   const protocol=data.get('protocol');
-  const value={label:data.get('label').trim(),baseUrl:data.get('baseUrl').trim(),api:protocol==='anthropic'?'anthropic':'openai',wireApi:['responses','chat'].includes(protocol)?protocol:''};
-  if(data.get('clear'))value.key='';
+  const value={label:data.get('label').trim(),baseUrl:data.get('baseUrl').trim(),api:protocol==='anthropic'?'anthropic':'openai',wireApi:['responses','chat'].includes(protocol)?protocol:'',anthropicUrl:data.get('anthropicUrl').trim()};
+  if(data.get('clear')){value.key='';if(data.get('purge'))value.purge=true}
   else if(data.get('key'))value.key=data.get('key');
   if(op==='verify'){
     return runTest($('#feedback'),async()=>{
       const prev=state.providers[id];
-      if(value.key!==undefined||prev.baseUrl!==value.baseUrl||prev.api!==value.api||(prev.wireApi||'')!==value.wireApi)throw Error('Save changes before testing');
+      if(value.key!==undefined||prev.baseUrl!==value.baseUrl||prev.api!==value.api||(prev.wireApi||'')!==value.wireApi||(prev.anthropicUrl||'')!==value.anthropicUrl)throw Error('Save changes before testing');
       if(demo())return {ms:42,model:id};
       const list=await models(id,true);
       if(!list.models.length)throw Error(list.error||'No models returned');
@@ -326,7 +328,8 @@ async function review(id){
     return;
   }
   preview={id,url,payload,result};
-  const skipped=result.skipped?.length?'<p>Skipped · '+escape(result.skipped.join(', '))+'</p>':'';
+  const skipped=(result.skipped?.length?'<p>Skipped · '+escape(result.skipped.join(', '))+'</p>':'')+
+    (result.unsupported||[]).map(u=>'<p class="warn">Left unchanged · '+escape(u.label+' '+u.reason)+'</p>').join('');
   const warnings=result.results?.filter(a=>a.status==='unverified').map(a=>a.label);
   dialog(id?'Review restore':'Review changes',
     (id?'<p>Restore the previous contents of these files. This may bring back earlier API keys.</p>':'<p>Switch '+escape(target==='all'?'all installed agents':agents[0]?.label)+' to <b>'+escape(payload.provider+'/'+payload.model)+'</b>.</p>')+
@@ -359,7 +362,7 @@ async function perform(key,el){
   if(key==='test'){
     return runTest($('#test-result'),async()=>{
       const data=selectionData();
-      const {ms}=demo()?{ms:42}:await api('test','POST',data);
+      const {ms}=demo()?{ms:42}:await api('test','POST',{...data,...(target==='all'?{}:{agent:target})});
       return {ms,model:data.model};
     });
   }

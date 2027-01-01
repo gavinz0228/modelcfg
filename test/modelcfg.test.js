@@ -28,13 +28,15 @@ const mockLlm = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ data: mockModels.map(id => ({ id })) }));
     return;
   }
-  if (req.url === '/v1/chat/completions' || req.url === '/v1/messages') {
+  if (['/v1/chat/completions', '/v1/messages', '/v1/responses'].includes(req.url)) {
     const chunks = [];
     for await (const c of req) chunks.push(c);
     const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
     res.writeHead(200, { 'content-type': 'application/json' });
     if (req.url === '/v1/messages') {
       res.end(JSON.stringify({ content: [{ type: 'text', text: `pong:${body.model}` }] }));
+    } else if (req.url === '/v1/responses') {
+      res.end(JSON.stringify({ output_text: `pong:${body.model}` }));
     } else {
       res.end(JSON.stringify({ choices: [{ message: { content: `pong:${body.model}` } }] }));
     }
