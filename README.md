@@ -298,9 +298,10 @@ the verified list or one adapter and its matching test, the release workflow
 reruns platform checks. It requires the merge to remain the main tip and
 the repository to permit the workflow's atomic version commit and tag push.
 Branch rules are respected. The workflow dispatches npm, Windows/GitHub
-Release and distribution jobs on the tag. Check each publisher separately.
-Direct Homebrew and Scoop updates require `TAP_TOKEN`. If permissions or
-concurrent changes block a release, inspect the run before retrying.
+Release jobs on the tag. Check each publisher separately.
+The Homebrew tap and Scoop bucket each pull the latest release on their own
+schedule and install it before publishing. If permissions or concurrent changes
+block a release, inspect the run before retrying.
 Website, docs and ordinary contributor PRs do not trigger this workflow's
 publish steps.
 
