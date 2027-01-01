@@ -48,7 +48,8 @@ jobs:
           Copy-Item bin, src, core.js, server.js, package.json, README.md, LICENSE $z -Recurse
           Copy-Item site\app "$z\site\app" -Recurse
           "@echo off`nnode `"%~dp0bin\cli.js`" %*" | Out-File -Encoding ascii "$z\modelcfg.bat"
-          "#!/bin/sh`nexec node `"`$(dirname `"`$0`")/bin/cli.js`" `"`$@`"" | Out-File -Encoding ascii "$z/modelcfg"
+          # LF only and no trailing CR: a CRLF here becomes part of the last argument under sh
+          [IO.File]::WriteAllText("$PWD/$z/modelcfg", "#!/bin/sh`nexec node `"`$(dirname `"`$0`")/bin/cli.js`" `"`$@`"`n")
           Compress-Archive -Path "$z/*" -DestinationPath "modelcfg-$ver.zip" -Force
           $zsha = (Get-FileHash "modelcfg-$ver.zip" -Algorithm SHA256).Hash
           gh release view $rel --repo $env:GITHUB_REPOSITORY *> $null
