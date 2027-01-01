@@ -1,9 +1,10 @@
 import { paths } from '../compatibility/detect.js';
 import { readText, readJson, writeJson } from '../safety/transaction.js';
 import { ownKey } from '../safety/credentials.js';
-import { isLocalUrl, PRESETS } from '../providers/index.js';
+import { isLocalUrl, normUrl, PRESETS } from '../providers/index.js';
+import { route } from '../providers/protocols.js';
 
-const PI_BUILTIN_PROVIDERS = new Set(['anthropic', 'openai', 'google', 'groq', 'openrouter', 'deepseek', 'xai', 'mistral']);
+const PI_BUILTIN_PROVIDERS = new Set(['anthropic', 'openai', 'openai-codex', 'google', 'groq', 'openrouter', 'deepseek', 'xai', 'mistral']);
 
 export default {
   label: 'pi',
@@ -14,7 +15,10 @@ export default {
     return { provider: s.defaultProvider || null, model: s.defaultModel || null };
   },
   plan(pid, model, prov, info) {
-    const piApi = prov.api === 'anthropic' ? 'anthropic-messages' : prov.wireApi==='responses'?'openai-responses':'openai-completions';
+    const { protocol, baseUrl } = route('pi', pid, prov);
+    const piApi = { anthropic: 'anthropic-messages', responses: 'openai-responses', chat: 'openai-completions' }[protocol];
+    // Pi already knows a built-in provider at its official address; overriding it can only degrade it.
+    const official = PI_BUILTIN_PROVIDERS.has(pid) && normUrl(prov.baseUrl) === normUrl(PRESETS[pid]?.baseUrl);
 
     // 1. settings.json: defaultProvider / defaultModel
     const sp = paths.pi[0];
@@ -22,34 +26,43 @@ export default {
     s.defaultProvider = pid;
     s.defaultModel = model;
     writeJson(sp, s);
+    // The Codex backend uses pi's own sign-in.
+    if (pid === 'openai-codex') return 'settings updated';
 
     // 2. models-store.json: ensure provider + model entry
     const mp = paths.pi[2];
     const store = readJson(mp) || {};
-    if (!store[pid]) store[pid] = { models: [] };
-    if (!Array.isArray(store[pid].models)) throw new Error('Invalid Pi model store');
-    const existingStoreModel = store[pid].models.find(m => m.id === model);
+    const existingStoreModel = store[pid]?.models?.find?.(m => m.id === model);
     if (existingStoreModel) {
-      if (prov.baseUrl) existingStoreModel.baseUrl = prov.baseUrl;
-      existingStoreModel.api = piApi;
-    } else {
-      store[pid].models.push({ id: model, name: model, api: piApi, baseUrl: prov.baseUrl, provider: pid });
+      if (!official) {
+        existingStoreModel.baseUrl = baseUrl;
+        existingStoreModel.api = piApi;
+      } else if (protocol === 'anthropic' && existingStoreModel.baseUrl) {
+        existingStoreModel.baseUrl = baseUrl;
+      }
+      writeJson(mp, store);
+    } else if (!official) {
+      if (!store[pid]) store[pid] = { models: [] };
+      if (!Array.isArray(store[pid].models)) throw new Error('Invalid Pi model store');
+      store[pid].models.push({ id: model, name: model, api: piApi, baseUrl, provider: pid });
+      writeJson(mp, store);
     }
-    writeJson(mp, store);
 
-    // 3. models.json: keep custom provider definitions in sync if models.json exists or pid is custom
+    // 3. models.json: provider definition for custom endpoints
     const mjp = paths.pi[1];
-    const hasModelsJson = readText(mjp)!==null;
-    if (hasModelsJson || !PI_BUILTIN_PROVIDERS.has(pid) || prov.baseUrl!==PRESETS[pid]?.baseUrl) {
-      const mj = readJson(mjp) || { providers: {} };
+    const existing = readText(mjp)!==null ? readJson(mjp) : null;
+    const prev = existing?.providers?.[pid];
+    if (!official || prev) {
+      const mj = existing || { providers: {} };
       mj.providers = mj.providers || {};
-      const prev = mj.providers[pid] || {};
-      if(prev.models!==undefined && !Array.isArray(prev.models))throw new Error('Invalid Pi models');
-      const models = [...(prev.models||[])];
+      if(prev?.models!==undefined && !Array.isArray(prev.models))throw new Error('Invalid Pi models');
+      const models = [...(prev?.models||[])];
       if (!models.some(m => m.id === model)) {
         models.push({ id: model, name: model });
       }
-      const nextEntry = { ...prev, baseUrl: prov.baseUrl, api: piApi, models };
+      const nextEntry = { ...(prev||{}), baseUrl, models };
+      // For a built-in, only repair the address; keep the API pi or the user chose.
+      if (!official) nextEntry.api = piApi;
       if (prov.key) {
         nextEntry.apiKey = prov.key;
         ownKey(pid,mjp,['providers',pid,'apiKey'],prov.key);

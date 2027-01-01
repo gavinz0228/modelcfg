@@ -3,6 +3,7 @@ import { stage, readText, readJson, writeJson } from '../safety/transaction.js';
 import { ownKey } from '../safety/credentials.js';
 import { sanitizeId, normUrl } from '../providers/index.js';
 import { readHermesYaml, updateHermesYaml } from './formats.js';
+import { route, unsupported } from '../providers/protocols.js';
 
 export default {
   label: 'Hermes',
@@ -12,6 +13,7 @@ export default {
     return raw===null ? null : readHermesYaml(raw);
   },
   plan(pid, model, prov, info) {
+    const {protocol}=route('hermes',pid,prov);
     const authPath = paths.hermes[1];
     const auth = readJson(authPath) || { credential_pool: {} };
     auth.credential_pool = auth.credential_pool || {};
@@ -27,6 +29,9 @@ export default {
       hid = 'custom:' + sanitizeId(String(prov.baseUrl || pid).replace(/^https?:\/\//, '').replace(/[/.:]/g, '-'));
     }
 
+    // A new custom entry is always read as Chat Completions.
+    if(protocol==='anthropic' && !known.includes(pid))
+      throw unsupported('can only use an Anthropic provider that Hermes already signed in to');
     const pool=auth.credential_pool[hid]??[];
     if(!Array.isArray(pool))throw new Error('Invalid Hermes credential pool');
     const owned=pool.findIndex(e=>e.label==='MODELCFG_'+sanitizeId(pid).toUpperCase());

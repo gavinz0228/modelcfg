@@ -1,6 +1,7 @@
 import { paths } from '../compatibility/detect.js';
 import { readJson, writeJson } from '../safety/transaction.js';
 import { ownKey, isManaged } from '../safety/credentials.js';
+import { route as wire } from '../providers/protocols.js';
 
 function routes(config,type){
   const entries=config.modelProviders?.[type];
@@ -26,14 +27,15 @@ export default {
     return {provider,model};
   },
   plan(pid,model,prov){
-    if(pid==='openai-codex')throw Error('Qwen Code cannot use Codex OAuth');
+    const {protocol,baseUrl}=wire('qwen',pid,prov);
     const file=paths.qwen[0], config=readJson(file)??{$version:4};
     if(config.$version!==undefined && config.$version!==4)throw Error('Unsupported Qwen settings version. Run Qwen Code to migrate first.');
-    const type=prov.api==='anthropic'?'anthropic':'openai';
-    const baseUrl=prov.baseUrl;
+    const type=protocol==='anthropic'?'anthropic':'openai';
     const envKey=prefix+Buffer.from(pid).toString('hex');
-    const wireApi=prov.wireApi==='responses'?'responses':'chat-completions';
+    const wireApi=protocol==='responses'?'responses':'chat-completions';
     const entries=routes(config,type);
+    // Earlier releases kept /v1 on Anthropic addresses, which doubles it.
+    if(type==='anthropic')for(const m of entries)if(m.envKey===envKey && m.baseUrl===baseUrl+'/v1')m.baseUrl=baseUrl;
     const matches=entries.filter(m=>m.id===model && m.baseUrl===baseUrl);
     if(matches.length>1 || matches.some(m=>m.envKey!==envKey || (m.wireApi??'chat-completions')!==wireApi))
       throw Error('Conflicting Qwen route. Review modelProviders before switching.');

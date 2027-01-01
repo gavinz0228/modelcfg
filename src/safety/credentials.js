@@ -26,6 +26,8 @@ export function clearCredentials(pid) {
     if(toml)stage(e.file,patchToml(text,[[e.keys,undefined]]),[e.keys.join('.')]);
     else {
       delete parent[key];
+      // A redirected Claude Code must keep some token, or it would send the claude.ai login there.
+      if(key==='ANTHROPIC_AUTH_TOKEN' && parent.ANTHROPIC_BASE_URL) parent[key]='modelcfg-no-key';
       if(e.file.endsWith('auth.json') && parent.type==='api_key' && Object.keys(parent).length===1) delete data[e.keys[0]];
       writeJson(e.file,data);
     }

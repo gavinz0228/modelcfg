@@ -1,6 +1,7 @@
 import { paths } from '../compatibility/detect.js';
 import { readJson, writeJson } from '../safety/transaction.js';
 import { ownKey, isManaged } from '../safety/credentials.js';
+import { route as wire } from '../providers/protocols.js';
 
 function list(value,key) {
   if(value===undefined)return [];
@@ -31,22 +32,24 @@ export default {
     return {provider:selected.slice(0,slash).replace(/^modelcfg-/,''),model:selected.slice(slash+1)};
   },
   plan(pid,model,prov){
-    if(pid==='openai-codex')throw Error('Copilot requires a compatible endpoint, not Codex OAuth');
+    const {protocol,baseUrl}=wire('copilot',pid,prov);
     const [settings,file]=paths.copilot;
     if(settings===file)throw Error('Copilot settings and providers must be separate');
     const config=readJson(settings)??{}, catalog=readJson(file)??{};
     const providers=catalog.providers=list(catalog.providers,'name');
     const models=catalog.models=list(catalog.models,'id');
     const name='modelcfg-'+pid;
-    const type=prov.api==='anthropic'?'anthropic':'openai';
-    const wireApi=prov.wireApi==='responses'?'responses':'completions';
+    const type=protocol==='anthropic'?'anthropic':'openai';
+    const wireApi=protocol==='responses'?'responses':'completions';
     let index=providers.findIndex(p=>p.name===name);
     if(index<0){
       index=providers.length;
-      providers.push({name,type,baseUrl:prov.baseUrl,...(wireApi==='responses'?{wireApi}:{})});
+      providers.push({name,type,baseUrl,...(wireApi==='responses'?{wireApi}:{})});
     }
     const entry=providers[index];
-    if(entry.type!==type || entry.baseUrl!==prov.baseUrl || (entry.wireApi??'completions')!==wireApi ||
+    // Earlier releases kept /v1 on Anthropic addresses, which doubles it.
+    if(type==='anthropic' && entry.type===type && entry.baseUrl===baseUrl+'/v1')entry.baseUrl=baseUrl;
+    if(entry.type!==type || entry.baseUrl!==baseUrl || (entry.wireApi??'completions')!==wireApi ||
        entry.bearerToken!==undefined || entry.headers!==undefined)
       throw Error('Conflicting Copilot provider. Use a different provider name.');
     const keys=['providers',index,'apiKey'];

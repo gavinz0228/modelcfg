@@ -1,5 +1,7 @@
 import {configStamp,checkFormat,HOME,p,STATE_FILE,STATE_DIR,registerFiles,readJson,writeJson,transaction} from '../safety/transaction.js';
 import {clearCredentials} from '../safety/credentials.js';
+import {route,defaultRoute,anthropicRoot,isOfficialAnthropic,hostOf,chatModelFirst} from './protocols.js';
+export * from './protocols.js';
 const legacy=p('.llm-switcher/state.json');
 registerFiles([legacy]);
 const MODEL_CACHE_OK_TTL = 5 * 60 * 1000;
@@ -61,7 +63,7 @@ function load() {
   if(!Array.isArray(data.deletedPresets)) bad();
   for(const [id,prov] of Object.entries(data.providers)) {
     if(!prov || typeof prov!=='object' || Array.isArray(prov) || Object.hasOwn(Object.prototype,id)) bad();
-    for(const k of ['key','baseUrl','label','api','wireApi']) if(prov[k]!==undefined && typeof prov[k]!=='string') bad();
+    for(const k of ['key','baseUrl','label','api','wireApi','anthropicUrl']) if(prov[k]!==undefined && typeof prov[k]!=='string') bad();
   }
   for(const [id,prov] of Object.entries(PRESETS))
     if(!Object.hasOwn(data.providers,id) && !data.deletedPresets.includes(id)) data.providers[id]={...prov};
@@ -87,7 +89,7 @@ function mutate(id,fn,stamp) {
       const prev=state.providers[id];
       const result=fn();
       const next=state.providers[id];
-      if(prev?.key && (next?.key!==prev.key || next?.baseUrl!==prev.baseUrl)) clearCredentials(id);
+      if(prev?.key && (next?.key!==prev.key || next?.baseUrl!==prev.baseUrl || next?.anthropicUrl!==prev.anthropicUrl)) clearCredentials(id);
       writeJson(STATE_FILE,state);
       return result;
     }).result;
@@ -111,6 +113,7 @@ function publicProviders() {
       baseUrl: prov.baseUrl || '',
       api: prov.api || 'openai',
       ...(prov.wireApi ? { wireApi: prov.wireApi } : {}),
+      ...(prov.anthropicUrl ? { anthropicUrl: prov.anthropicUrl } : {}),
       hasKey: Boolean(prov.key),
       keyMask: maskKey(prov.key),
       isPreset: isPreset(pid),
@@ -131,16 +134,23 @@ function setEntry(rawId, fields = {}) {
   const next = { ...baseDefault, ...(existing || {}) };
 
   if (fields.label !== undefined) next.label = String(fields.label).trim() || pid;
-  if (fields.baseUrl !== undefined) {
-    const u = String(fields.baseUrl).trim();
-    if (u) {
-      let parsed;
-      try { parsed = new URL(u); } catch { throw new Error(`invalid baseUrl: ${u}`); }
-      if (!/^https?:$/.test(parsed.protocol)) throw new Error(`baseUrl must be http or https: ${u}`);
-    }
-    if(u && (new URL(u).username || new URL(u).password || new URL(u).search || new URL(u).hash)) throw new Error('Use a base URL without credentials, query or fragment');
-    if(existing?.key && existing.baseUrl!==u && fields.key===undefined) throw new Error('Re-enter or clear the key when changing the endpoint');
-    next.baseUrl = u;
+  const checkUrl = (name, value) => {
+    const u = String(value).trim();
+    if (!u) return u;
+    let parsed;
+    try { parsed = new URL(u); } catch { throw new Error(`invalid ${name}: ${u}`); }
+    if (!/^https?:$/.test(parsed.protocol)) throw new Error(`${name} must be http or https: ${u}`);
+    if (parsed.username || parsed.password || parsed.search || parsed.hash)
+      throw new Error('Use a base URL without credentials, query or fragment');
+    return u;
+  };
+  // A saved key never follows an endpoint change without being re-entered.
+  for (const name of ['baseUrl', 'anthropicUrl']) {
+    if (fields[name] === undefined) continue;
+    const u = checkUrl(name, fields[name]);
+    if (existing?.key && (existing[name] || '') !== u && fields.key === undefined)
+      throw new Error('Re-enter or clear the key when changing the endpoint');
+    if (u || name === 'baseUrl') next[name] = u; else delete next[name];
   }
   if (fields.api !== undefined) {
     if (fields.api !== 'openai' && fields.api !== 'anthropic') {
@@ -242,7 +252,8 @@ async function fetchModels(pid, { refresh = false, probeNoKey = false } = {}) {
   if (!refresh && inFlightModels.has(pid)) return inFlightModels.get(pid);
 
   const task = Promise.resolve().then(async () => {
-    const url = prov.baseUrl.replace(/\/+$/, '') + '/models';
+    const url = prov.api === 'anthropic' ? anthropicRoot(prov.baseUrl) + '/v1/models'
+      : prov.baseUrl.replace(/\/+$/, '') + '/models';
     const headers = { accept: 'application/json' };
     if (prov.api === 'anthropic') {
       if (prov.key) headers['x-api-key'] = prov.key;
@@ -258,7 +269,7 @@ async function fetchModels(pid, { refresh = false, probeNoKey = false } = {}) {
       }
       const j = await res.json();
       const raw = Array.isArray(j) ? j : (j.data || j.models || j.result || []);
-      const list = [...new Set(raw.map(m=>typeof m==='string'?m:m?.id).filter(m=>typeof m==='string' && m.trim()))];
+      const list = chatModelFirst([...new Set(raw.map(m=>typeof m==='string'?m:m?.id).filter(m=>typeof m==='string' && m.trim()))]);
       if(inFlightModels.get(pid)===task) modelCache.set(pid, { at: Date.now(), models: list, error: null, reason: null });
       return list;
     } catch (e) {
@@ -291,7 +302,22 @@ function bustModelCache(pid) {
   else modelCache.clear();
 }
 
-async function pingProvider(pid, model) {
+// Keep the server's own explanation, without ever echoing the key back.
+async function failure(res, key) {
+  let detail = '';
+  try {
+    const text = await res.text();
+    try {
+      const j = JSON.parse(text);
+      detail = j.error?.message || j.message || (typeof j.error === 'string' ? j.error : '') || '';
+    } catch { detail = /^\s*</.test(text) ? '' : text; }
+  } catch {}
+  if (key) detail = detail.split(key).join('[key]');
+  return String(detail).replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
+/** Send one small request the way `agent` would (or in the provider's default protocol). */
+async function pingProvider(pid, model, { agent } = {}) {
   const prov = resolveProvider(pid);
   if (!prov) throw new Error(`unknown provider: ${pid}`);
   if (!prov.baseUrl) throw new Error(`${pid} has no baseUrl configured`);
@@ -299,40 +325,59 @@ async function pingProvider(pid, model) {
   if (!prov.key && isPreset(pid) && !isLocalUrl(prov.baseUrl)) {
     throw new Error(`API key not set for ${pid} (run: modelcfg key ${pid})`);
   }
+  const target = agent ? route(agent, pid, prov) : defaultRoute(prov);
+  if (!target) throw new Error(`${pid} has no usable endpoint`);
+  const { protocol, baseUrl } = target;
 
-  const anthropic = prov.api === 'anthropic';
-  const responses=!anthropic && prov.wireApi==='responses';
-  const url=prov.baseUrl.replace(/\/+$/, '')+(anthropic?'/messages':responses?'/responses':'/chat/completions');
+  const anthropic = protocol === 'anthropic';
+  const url = baseUrl.replace(/\/+$/, '') +
+    (anthropic ? '/v1/messages' : protocol === 'responses' ? '/responses' : '/chat/completions');
   const headers = { 'content-type': 'application/json' };
   if (anthropic) {
-    headers['x-api-key'] = prov.key || '';
     headers['anthropic-version'] = '2023-06-01';
+    // Claude Code sends gateway tokens as a bearer token.
+    if (agent === 'claude' && !isOfficialAnthropic(prov)) headers.authorization = 'Bearer ' + (prov.key || 'modelcfg-no-key');
+    else headers['x-api-key'] = prov.key || '';
   } else if (prov.key) {
     headers.authorization = 'Bearer ' + prov.key;
   }
-  const body = responses ? {model,input:"ping",max_output_tokens:128} : {
-    model,
-    max_tokens: 128,
-    messages: [{ role: 'user', content: 'ping — reply with one word' }],
-  };
+  const messages = [{ role: 'user', content: 'ping — reply with one word' }];
+  const body = protocol === 'responses' ? { model, input: 'ping', max_output_tokens: 128 }
+    : { model, max_tokens: 128, messages };
+  if (protocol === 'chat' && hostOf(baseUrl) === 'api.openai.com') {
+    delete body.max_tokens;
+    body.max_completion_tokens = 128;
+  }
 
   const t0 = Date.now();
-  let res;
-  try {
-    res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
-  } catch (e) {
-    throw new Error(`${pid}/${model} unreachable: ${String(e.cause?.message || e.message || e)}`);
+  const send = async () => {
+    try {
+      return await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+    } catch (e) {
+      throw new Error(`${pid}/${model} unreachable: ${String(e.cause?.message || e.message || e)}`);
+    }
+  };
+  let res = await send();
+  let detail = res.ok ? '' : await failure(res, prov.key);
+  if (res.status === 400 && body.max_tokens && detail.includes('max_completion_tokens')) {
+    delete body.max_tokens;
+    body.max_completion_tokens = 128;
+    res = await send();
+    detail = res.ok ? '' : await failure(res, prov.key);
   }
   const ms = Date.now() - t0;
   if (!res.ok) {
-    throw new Error(`${pid}/${model} → HTTP ${res.status}`);
+    throw new Error(`${pid}/${model} → HTTP ${res.status} on ${protocol}` + (detail ? `: ${detail}` : ''));
   }
   const j = await res.json();
-  const reply = responses ? (j.output_text || j.output?.flatMap(o=>o.content||[]).map(c=>c.text||'').join('')) : anthropic
-    ? (j.content || []).map(x => x.text || '').join('')
-    : (j.choices?.[0]?.message?.content ?? j.choices?.[0]?.text ?? '');
-  if(!String(reply||'').trim()) throw new Error('No text in provider response');
-  return { ok: true, provider: pid, model, ms, reply: String(reply).trim().slice(0, 80) };
+  const reply = protocol === 'responses'
+    ? (j.output_text || j.output?.flatMap(o => o.content || []).map(c => c.text || '').join(''))
+    : anthropic ? (j.content || []).map(x => x.text || '').join('')
+      : (j.choices?.[0]?.message?.content ?? j.choices?.[0]?.text ?? '');
+  // A reasoning model can spend the whole budget before any text; the route still works.
+  const truncated = j.stop_reason === 'max_tokens' || j.choices?.[0]?.finish_reason === 'length' || j.status === 'incomplete';
+  if (!String(reply || '').trim() && !truncated) throw new Error('No text in provider response');
+  return { ok: true, provider: pid, model, protocol, ms, reply: String(reply || '').trim().slice(0, 80) };
 }
 
 export {state, PRESETS, reloadState, publicProviders,setProvider,deleteProvider,resetPreset,resolveProvider,

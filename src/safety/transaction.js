@@ -261,6 +261,24 @@ function backupOnce(file,before) {
   if(st && (!st.isFile()||st.nlink!==1)) throw new Error('Invalid backup: '+bak);
   if(!st) fs.writeFileSync(bak,before,{flag:'wx',mode:0o600});
 }
+/**
+ * Delete every snapshot, and any .bak copy holding one of `secrets`.
+ * Snapshots form one hash chain per file, so they can only be removed together.
+ */
+export function purgeHistory(secrets=[]) {
+  const needles=secrets.filter(s=>typeof s==='string' && s.length>=6);
+  return withLock(()=>{
+    let snapshots=0,copies=0;
+    for(const r of records()) {fs.rmSync(recordPath(r.id),{force:true});snapshots++;}
+    for(const file of allowed) for(const suffix of ['.modelcfg.bak','.llm-switcher.bak']) {
+      const bak=file+suffix;
+      if(!needles.length || !fs.lstatSync(bak,{throwIfNoEntry:false})?.isFile())continue;
+      const text=fs.readFileSync(bak,'utf8');
+      if(needles.some(n=>text.includes(n))) {fs.rmSync(bak,{force:true});copies++;}
+    }
+    return {snapshots,copies};
+  });
+}
 export function backups() {
   const list=[];
   for(const file of allowed) {

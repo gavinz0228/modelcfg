@@ -73,7 +73,7 @@ export function patchToml(text,edits) {
 }
 export function updateCodexToml(text,pid,model,prov) {
   if(!/^[\w-]+$/.test(pid) || Object.hasOwn(Object.prototype,pid))fail();
-  if(prov.wireApi==='chat' || prov.api==='anthropic') throw new Error('Codex requires a Responses-compatible provider');
+  if(prov.wireApi==='chat' || prov.api==='anthropic') throw Object.assign(new Error('Codex requires a Responses-compatible provider'),{code:'UNSUPPORTED'});
   const edits=[[['model'],model],[['model_provider'],pid]];
   if(builtins.has(pid)) {
     if(prov.key || prov.baseUrl.replace(/\/+$/,'')!==builtins.get(pid))

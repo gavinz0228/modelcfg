@@ -1,7 +1,10 @@
 import { paths, validateNative } from '../compatibility/detect.js';
 import { readJson, writeJson } from '../safety/transaction.js';
 import { ownKey } from '../safety/credentials.js';
-import { sanitizeId } from '../providers/index.js';
+import { sanitizeId, normUrl, isLocalUrl, PRESETS } from '../providers/index.js';
+import { route } from '../providers/protocols.js';
+
+const BUILTIN = new Set(['anthropic', 'openai']);
 
 export default {
   label: 'OpenClaw',
@@ -17,18 +20,25 @@ export default {
     const fp = paths.openclaw[0];
     const j = readJson(fp) || {};
     const sid = sanitizeId(pid);
-    const clawApi = prov.api === 'anthropic' ? 'anthropic-messages' : prov.wireApi==='responses'?'openai-responses':'openai-completions';
+    // OpenClaw appends /v1 to an Anthropic base URL itself.
+    const { protocol, baseUrl } = route('openclaw', pid, prov);
+    const clawApi = { anthropic: 'anthropic-messages', responses: 'openai-responses', chat: 'openai-completions' }[protocol];
 
     j.agents = j.agents || {};
     j.agents.defaults = j.agents.defaults || {};
     j.agents.defaults.model = { ...(j.agents.defaults.model || {}), primary: `${sid}/${model}` };
-    j.models = j.models || {};
-    j.models.providers = j.models.providers || {};
+    const existing = j.models?.providers?.[sid];
+    // Without a key, leave a built-in provider to OpenClaw's own credentials.
+    const builtin = BUILTIN.has(sid) && !prov.key && normUrl(prov.baseUrl) === normUrl(PRESETS[sid].baseUrl);
+    const placeholder = isLocalUrl(prov.baseUrl) ? 'local' : undefined;
 
-    if (!j.models.providers[sid]) {
+    if (!existing && !builtin) {
+      j.models = j.models || {};
+      j.models.providers = j.models.providers || {};
+      const apiKey = prov.key || placeholder;
       j.models.providers[sid] = {
-        baseUrl: prov.baseUrl,
-        apiKey: prov.key || 'local',
+        baseUrl,
+        ...(apiKey ? { apiKey } : {}),
         api: clawApi,
         models: [{
           id: model, name: model, reasoning: false, input: ['text'],
@@ -36,18 +46,19 @@ export default {
           contextWindow: 32768, maxTokens: 8192,
         }],
       };
-    } else {
-      const prov2 = j.models.providers[sid];
-      prov2.baseUrl = prov.baseUrl;
-      prov2.api = clawApi;
-      if (prov.key) prov2.apiKey = prov.key;
-      if (!prov2.models?.some(m => m.id === model)) {
-        prov2.models = prov2.models || [];
-        prov2.models.push({ id: model, name: model, input: ['text'], contextWindow: 32768, maxTokens: 8192 });
+    } else if (existing) {
+      existing.baseUrl = baseUrl;
+      existing.api = clawApi;
+      if (prov.key) existing.apiKey = prov.key;
+      else if (existing.apiKey === 'local' && !placeholder) delete existing.apiKey;
+      if (!existing.models?.some(m => m.id === model)) {
+        existing.models = existing.models || [];
+        existing.models.push({ id: model, name: model, input: ['text'], contextWindow: 32768, maxTokens: 8192 });
       }
     }
     if(prov.key)ownKey(pid,fp,['models','providers',sid,'apiKey'],prov.key);
-    validateNative('openclaw',info,{agents:{defaults:{model:{primary:j.agents.defaults.model.primary}}},models:{providers:{[sid]:j.models.providers[sid]}}});
+    const entry = j.models?.providers?.[sid];
+    validateNative('openclaw',info,{agents:{defaults:{model:{primary:j.agents.defaults.model.primary}}},...(entry?{models:{providers:{[sid]:entry}}}:{})});
     writeJson(fp, j);
     return 'OpenClaw config updated';
   },

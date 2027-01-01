@@ -60,6 +60,7 @@ fall back to a numbered list.
 modelcfg keys                        # list all providers' keys (masked)
 modelcfg key nvidia nvapi-xxx        # set/update a key (prompted if omitted)
 modelcfg key-rm nvidia               # clear a key
+modelcfg key-rm nvidia --purge       # also delete snapshots that may hold it
 ```
 
 ### Providers, models, diagnostics & backups
@@ -71,12 +72,13 @@ modelcfg test pi                     # live round-trip ping for pi's current pro
 modelcfg test nvidia                 # test any provider (pick model interactively)
 modelcfg ui [--port 4517] [--open]   # start local Web UI server
 modelcfg update                      # self-update (or show brew/scoop/winget upgrade command)
-modelcfg add myprov url=.. key=.. label=.. api=.. [wire=responses|chat]
+modelcfg add myprov url=.. key=.. label=.. api=.. [wire=responses|chat] [anthropic_url=..]
 modelcfg reset openai                # reset a preset provider to factory defaults
 modelcfg rm myprov
 modelcfg ls                          # current model of every agent
 modelcfg backups                     # list .modelcfg.bak original backups
 modelcfg restore                     # restore original agent files if unchanged
+modelcfg history purge               # delete all snapshots (they can contain keys)
 modelcfg ls --json                   # machine-readable JSON (works with ls/providers/keys/models/backups/test)
 ```
 
@@ -147,7 +149,7 @@ uses simulated providers and never asks for credentials.
 | Codex CLI | `~/.codex/config.toml` (`model` + `model_provider` + `[model_providers.*]`) |
 | OpenCode | JSON or JSONC in `~/.config/opencode`, with v1 `provider.*` or v2 `providers.*` |
 | Hermes | `~/.hermes/config.yaml` (`model` block) + `auth.json` credential pool |
-| Claude Code | `~/.claude/settings.json` (`model`; third-party via `ANTHROPIC_BASE_URL` with `/v1` stripped + `ANTHROPIC_MODEL`) |
+| Claude Code | `~/.claude/settings.json` (`model`; third-party via `ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` and a token) |
 | GitHub Copilot CLI | `~/.copilot/settings.json` and `providers.json` (respects `COPILOT_HOME` and `COPILOT_PROVIDERS_CONFIG`) |
 | Qwen Code | `~/.qwen/settings.json` (model, protocol and provider-specific environment key) |
 | OpenClaw | Path reported by `openclaw config file` (`agents.defaults.model.primary` + `models.providers`) |
@@ -185,6 +187,29 @@ uses the parent directory's access controls. Key cleanup tracks the values
 written by this release and skips independent edits. Older untracked copies and
 historical snapshots may still contain keys. Rotate a revoked key at its provider.
 Restoring a snapshot can restore a previous credential.
+
+## Protocols
+
+Agents speak different APIs, so modelcfg checks that a provider serves the one
+an agent needs. Codex needs OpenAI Responses and Claude Code needs Anthropic
+Messages. `all` leaves incompatible agents unchanged and says why.
+
+| Provider | Chat Completions | Responses | Anthropic Messages |
+|---|---|---|---|
+| Ollama, LM Studio, omlx, custom endpoints | yes | yes | yes, at the address without `/v1` |
+| Anthropic | | | yes |
+| OpenAI | yes | yes | |
+| DeepSeek, MiniMax | yes | yes | yes, at `/anthropic` |
+| NVIDIA NIM | yes | | |
+| OpenAI Codex (OAuth) | | yes (Codex and pi only) | |
+
+Custom endpoints are assumed to serve all three. Narrow that with
+`wire=chat` or `wire=responses`, and set `anthropic_url=` when the Anthropic
+route lives elsewhere. `modelcfg test <agent>` sends a request in that agent's
+protocol.
+
+When you point Claude Code at another endpoint without a key, modelcfg writes a
+placeholder token so your claude.ai login is not sent there.
 
 ## Providers
 

@@ -8,7 +8,7 @@ import {
   HOME,
   publicProviders, setProvider, deleteProvider, resetPreset, resolveProvider,
   fetchModels, modelMeta, pingProvider,
-  adapters, agentStatus, backups, restore, history, switchAgents, reloadState,
+  adapters, agentStatus, backups, restore, history, switchAgents, reloadState, purgeHistory,
 } from './core.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -109,8 +109,10 @@ async function handleApi(req, res, url) {
     const pid = decodeURIComponent(m[1]);
     const body = await readBody(req);
     try {
+      const oldKey = resolveProvider(pid)?.key;
       const saved = setProvider(pid, body,stamp);
-      return sendJson(res, { ok: true, id: saved.id, provider: publicProviders()[saved.id] });
+      const purged = body.purge===true && body.key==='' ? purgeHistory([oldKey]) : undefined;
+      return sendJson(res, { ok: true, id: saved.id, provider: publicProviders()[saved.id], purged });
     } catch (e) {
       return sendJson(res, { error: e.message }, e.statusCode||400);
     }
@@ -151,7 +153,8 @@ async function handleApi(req, res, url) {
     }
     if (!pid || !model) return sendJson(res, { error: 'provider and model required' }, 400);
     try {
-      const result = await pingProvider(pid, model);
+      const agent = Object.hasOwn(adapters, body.agent ?? '') ? body.agent : undefined;
+      const result = await pingProvider(pid, model, { agent });
       return sendJson(res, result);
     } catch (e) {
       return sendJson(res, { ok: false, error: e.message }, 502);
@@ -225,7 +228,7 @@ function startServer({
       server.off('error', reject);
       const addr = server.address();
       const boundPort = typeof addr === 'object' && addr ? addr.port : port;
-      if (!quiet) console.log(`modelcfg → http://${host}:${boundPort}`);
+      if (!quiet) console.log(`modelcfg → http://${host.includes(':') ? `[${host}]` : host}:${boundPort}`);
       resolve({ server, port: boundPort, host });
     });
   });

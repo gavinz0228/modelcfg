@@ -10,9 +10,10 @@ import { detect,validateNative } from './src/compatibility/detect.js';
 import { transaction } from './src/safety/transaction.js';
 import { validateFiles } from './src/safety/validator.js';
 import { reloadState,resolveProvider } from './src/providers/index.js';
+import { route } from './src/providers/protocols.js';
 export * from './src/providers/index.js';
 export * from './src/adapters/formats.js';
-export {HOME,STATE_DIR,STATE_FILE,readJson,p,history,restore,restoreAll,backups} from './src/safety/transaction.js';
+export {HOME,STATE_DIR,STATE_FILE,readJson,p,history,restore,restoreAll,backups,purgeHistory} from './src/safety/transaction.js';
 
 const definitions={pi,codex,opencode,hermes,claude,openclaw,copilot,qwen};
 export const adapters=Object.fromEntries(Object.entries(definitions).map(([id,adapter])=>[id,{
@@ -56,20 +57,43 @@ export function switchAgents(target,pid,model,options={}) {
     targets.push({id,a,info});
   }
   if(!targets.length)throw new Error('No installed agents. See modelcfg doctor.');
+  // Agents that cannot speak to this provider are left alone when switching all.
+  const unsupported=[];
+  const wanted=options.provider||(reloadState(),resolveProvider(pid));
+  if(wanted?.baseUrl) for(let i=targets.length-1;i>=0;i--) {
+    try { route(targets[i].id,pid,wanted); }
+    catch(e) {
+      if(e.code!=='UNSUPPORTED')throw e;
+      if(target!=='all')throw Object.assign(new Error(targets[i].a.label+' '+e.message),{code:e.code});
+      unsupported.unshift({id:targets[i].id,label:targets[i].a.label,reason:e.message});
+      delete versions[targets[i].id];
+      targets.splice(i,1);
+    }
+  }
+  if(!targets.length)throw new Error('No agent can use '+pid+': '+unsupported.map(u=>u.label+' '+u.reason).join('; '));
   if(!options.dryRun && !options.expectedPlan && targets.some(t=>t.info.status==='unverified'))
     throw new Error('Unverified agent version. Preview with --dry-run, review the files, then repeat with --revision=<hash>.');
   const change=transaction('switch',()=>{
     reloadState();
     const prov=options.provider||resolveProvider(pid);
     if(!prov?.baseUrl)throw new Error('Provider not configured');
-    return targets.map(({id,a,info})=>{
+    const done=[];
+    for(const {id,a,info} of targets){
       a.validate(info);
-      const note=a.plan(pid,model,prov,info);
+      let note;
+      try { note=a.plan(pid,model,prov,info); }
+      catch(e) {
+        // Hermes learns only from its credential pool, before writing anything.
+        if(target!=='all' || e.code!=='UNSUPPORTED')throw e;
+        unsupported.push({id,label:a.label,reason:e.message});
+        continue;
+      }
       a.validate(info);
       const current=a.read();
       if(current?.model!==model)throw new Error(a.label+' could not read back the new model');
-      return {id,label:a.label,provider:pid,model,note,current,configPath:info.configPath,status:info.status};
-    });
-  },{...options,versions,verify:()=>targets.forEach(({a,info})=>a.verify(info))});
-  return {...change,skipped};
+      done.push({id,label:a.label,provider:pid,model,note,current,configPath:info.configPath,status:info.status});
+    }
+    return done;
+  },{...options,versions,verify:()=>targets.filter(t=>!unsupported.some(u=>u.id===t.id)).forEach(({a,info})=>a.verify(info))});
+  return {...change,skipped,unsupported};
 }
