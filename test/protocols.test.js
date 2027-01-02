@@ -117,3 +117,27 @@ test('purge removes snapshots and backup copies that hold a cleared key',()=>{
   assert.equal(history().length,0);
   assert.equal(fs.existsSync(claude+'.modelcfg.bak'),false);
 });
+
+test('Kilo free models work without a key and never get a rejected placeholder',async()=>{
+  const prov=PRESETS.kilo, env=()=>readJson(claude).env;
+  assert.equal(endpoints(prov).anthropic,prov.baseUrl);
+  assert.equal(route('codex','kilo',prov).baseUrl,prov.baseUrl);
+  assert.throws(()=>switchAgents('hermes','kilo','kilo-auto/free',{includeMissing:true}),/Kilo/);
+
+  switchAgents('claude','kilo','kilo-auto/free');
+  assert.equal(env().ANTHROPIC_AUTH_TOKEN,'anonymous');
+  switchAgents('claude','ollama','qwen3');
+  assert.equal(env().ANTHROPIC_AUTH_TOKEN,'modelcfg-no-key');
+  switchAgents('claude','kilo','kilo-auto/free');
+  assert.equal(env().ANTHROPIC_AUTH_TOKEN,'anonymous');
+  switchAgents('claude','anthropic','claude-sonnet-4-5');
+  assert.equal(env(),undefined);
+
+  const real=globalThis.fetch;
+  globalThis.fetch=async()=>Response.json({data:[{id:'paid/model',isFree:false},{id:'free/model',isFree:true}]});
+  try {
+    assert.deepEqual(await core.fetchModels('kilo',{refresh:true}),['free/model']);
+    core.setProvider('kilo',{key:'sk-fixture-kilo'});
+    assert.deepEqual(await core.fetchModels('kilo',{refresh:true}),['paid/model','free/model']);
+  } finally { globalThis.fetch=real; }
+});

@@ -3,7 +3,7 @@ import { stage, readText, readJson, writeJson } from '../safety/transaction.js';
 import { ownKey } from '../safety/credentials.js';
 import { sanitizeId, normUrl } from '../providers/index.js';
 import { readHermesYaml, updateHermesYaml } from './formats.js';
-import { route, unsupported } from '../providers/protocols.js';
+import { route, unsupported, anonymousKey } from '../providers/protocols.js';
 
 export default {
   label: 'Hermes',
@@ -14,6 +14,8 @@ export default {
   },
   plan(pid, model, prov, info) {
     const {protocol}=route('hermes',pid,prov);
+    // Hermes rejects the custom provider name this adapter writes for a new endpoint.
+    if(anonymousKey(prov)) throw unsupported('cannot be pointed at Kilo by modelcfg yet');
     const authPath = paths.hermes[1];
     const auth = readJson(authPath) || { credential_pool: {} };
     auth.credential_pool = auth.credential_pool || {};

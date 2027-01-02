@@ -10,7 +10,7 @@ import {
   HOME, STATE_DIR,
   state, publicProviders, setProvider, deleteProvider, resetPreset, resolveProvider,
   adapters, agentStatus, history, restore, switchAgents, fetchModels, modelMeta, pingProvider,
-  sanitizeId, maskKey, backups, restoreAll, purgeHistory,
+  sanitizeId, maskKey, backups, restoreAll, purgeHistory, anonymousKey, ANONYMOUS_NOTICE,
 } from '../core.js';
 
 const C = {
@@ -263,6 +263,8 @@ function reportPurge(done) {
 }
 function doSwitch(agentId,pid,model) {
   const change=switchAgents(agentId,pid,model,{dryRun,includeMissing,expectedPlan});
+  const prov=resolveProvider(pid);
+  if(!prov.key && anonymousKey(prov))console.error(c('amber',ANONYMOUS_NOTICE));
   if(JSON_MODE && !dryRun)for(const u of change.unsupported)console.error('Left unchanged · '+u.label+' '+u.reason);
   if(JSON_MODE && !dryRun)return console.log(JSON.stringify(agentId==='all'?change.result:change.result[0],null,2));
   for(const row of change.result)if(!JSON_MODE)console.log('  '+row.label+' → '+pid+'/'+model+' · '+row.status);

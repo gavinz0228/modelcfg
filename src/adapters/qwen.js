@@ -1,7 +1,7 @@
 import { paths } from '../compatibility/detect.js';
 import { readJson, writeJson } from '../safety/transaction.js';
 import { ownKey, isManaged } from '../safety/credentials.js';
-import { route as wire } from '../providers/protocols.js';
+import { route as wire, anonymousKey } from '../providers/protocols.js';
 
 function routes(config,type){
   const entries=config.modelProviders?.[type];
@@ -51,7 +51,7 @@ export default {
       if(Array.isArray(values) && values.some(m=>m?.envKey===envKey && m.baseUrl!==baseUrl))
         throw Error('Qwen credential is tied to a different endpoint');
     }
-    config.env[envKey]=prov.key||'x';
+    config.env[envKey]=prov.key||anonymousKey(prov)||'x';
     ownKey(pid,file,keys,config.env[envKey]);
     if(!matches.length)entries.push({id:model,baseUrl,envKey,...(wireApi==='responses'?{wireApi}:{})});
     config.modelProviders??={};

@@ -313,6 +313,11 @@ function selectionData(){
   if(!model||!provider)throw Error('Select a provider and model first');
   return {provider,model};
 }
+function anonymousNotice(id){
+  const p=state.providers[id];
+  return p&&!p.hasKey&&p.baseUrl.startsWith('https://api.kilo.ai/')?
+    '<p class="warn">Kilo free models need no key. Prompts and code may be logged or used for training; do not send anything confidential.</p>':'';
+}
 async function review(id){
   const seq=selection;
   const payload=id?{id}:selectionData();
@@ -333,7 +338,7 @@ async function review(id){
   const warnings=result.results?.filter(a=>a.status==='unverified').map(a=>a.label);
   dialog(id?'Review restore':'Review changes',
     (id?'<p>Restore the previous contents of these files. This may bring back earlier API keys.</p>':'<p>Switch '+escape(target==='all'?'all installed agents':agents[0]?.label)+' to <b>'+escape(payload.provider+'/'+payload.model)+'</b>.</p>')+
-    skipped+(warnings?.length?'<p class="warn">Unverified versions · '+escape(warnings.join(', '))+'</p>':'')+
+    anonymousNotice(payload?.provider)+skipped+(warnings?.length?'<p class="warn">Unverified versions · '+escape(warnings.join(', '))+'</p>':'')+
     '<div class="changes">'+result.files.map(f=>'<div class="change"><code>'+escape(f.file)+'</code><small>'+escape(f.kind+' · '+f.fields.join(', '))+'</small></div>').join('')+'</div>'+
     '<p>'+(demo()?'Simulation only. No files will change.':'A snapshot will be saved before writing.')+'</p><div class="actions">'+action('close','Cancel')+action('confirm',id?'Restore':'Apply changes',null,'primary')+'</div>');
 }

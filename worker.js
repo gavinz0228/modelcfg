@@ -10,6 +10,7 @@ const PRESETS = {
   deepseek: { label: 'DeepSeek',         baseUrl: 'https://api.deepseek.com/v1', api: 'openai' },
   minimax:  { label: 'MiniMax',          baseUrl: 'https://api.minimax.io/v1',  api: 'openai' },
   nvidia:   { label: 'NVIDIA NIM',       baseUrl: 'https://integrate.api.nvidia.com/v1', api: 'openai' },
+  kilo:     { label: 'Kilo Gateway (free)', baseUrl: 'https://api.kilo.ai/api/gateway', api: 'openai' },
   'openai-codex': { label: 'OpenAI Codex (OAuth)', baseUrl: 'https://chatgpt.com/backend-api/codex', api: 'openai' },
 };
 
@@ -22,6 +23,7 @@ const DEMO_MODELS = {
   deepseek: ['deepseek-chat', 'deepseek-reasoner'],
   minimax: ['MiniMax-M1', 'MiniMax-Text-01'],
   nvidia: ['nvidia/llama-3.3-nemotron-super-49b-v1', 'meta/llama-3.3-70b-instruct'],
+  kilo: ['kilo-auto/free', 'nvidia/nemotron-3-ultra-550b-a55b:free'],
   'openai-codex': ['gpt-5-codex', 'codex-mini-latest'],
 };
 
