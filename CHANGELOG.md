@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- Add a Kilo Gateway preset. Its free models need no account or key: `modelcfg claude kilo/kilo-auto/free`. Prompts and code may be logged or used for training.
+- Fix switching Hermes to a custom endpoint, which failed with `Unknown provider`.
+
 ## 0.2.0
 
 ### Safer model switching
