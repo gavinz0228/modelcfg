@@ -224,7 +224,6 @@ in `~/.modelcfg/state.json`.
 - Kilo Gateway's free models work without an account: `modelcfg claude kilo/kilo-auto/free`.
   Without a key only free models are listed. They are rate limited per IP address, and
   prompts and code may be logged or used for training, so do not send anything confidential.
-  Hermes cannot be switched to Kilo yet.
 
 ## Local HTTP API
 

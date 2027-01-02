@@ -123,7 +123,7 @@ The Web UI provides:
 
 - **Protocol routing**: Codex needs OpenAI Responses; Claude Code needs Anthropic Messages. DeepSeek and MiniMax serve Anthropic at `/anthropic`; OpenAI has no Anthropic route; NVIDIA NIM is Chat Completions only; custom endpoints are assumed to serve all three unless `wire=` or `anthropic_url=` says otherwise. `all` leaves incompatible agents unchanged and reports why.
 - **Claude Code (`claude`)**: writes the Anthropic root (no `/v1`) to `ANTHROPIC_BASE_URL`, sets `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` and a token (a placeholder when the endpoint needs none, so the claude.ai login is not sent there), and clears them when switching back to official `anthropic`.
-- **Kilo Gateway (`kilo`)**: free models need no key or account. Without a key only free models are listed, requests are rate limited per IP address, and prompts may be logged or used for training. Hermes cannot be switched to it yet.
+- **Kilo Gateway (`kilo`)**: free models need no key or account. Without a key only free models are listed, requests are rate limited per IP address, and prompts may be logged or used for training.
 - **Codex CLI** uses Responses and preserves other provider settings through validated scalar edits.
 - **OpenCode** supports separate JSON/JSONC layouts for provider options in v1 and provider settings in v2.
 - **Recovery** uses per-change snapshots. Historical copies may contain credentials.

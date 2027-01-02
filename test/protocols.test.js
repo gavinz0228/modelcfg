@@ -122,7 +122,6 @@ test('Kilo free models work without a key and never get a rejected placeholder',
   const prov=PRESETS.kilo, env=()=>readJson(claude).env;
   assert.equal(endpoints(prov).anthropic,prov.baseUrl);
   assert.equal(route('codex','kilo',prov).baseUrl,prov.baseUrl);
-  assert.throws(()=>switchAgents('hermes','kilo','kilo-auto/free',{includeMissing:true}),/Kilo/);
 
   switchAgents('claude','kilo','kilo-auto/free');
   assert.equal(env().ANTHROPIC_AUTH_TOKEN,'anonymous');
@@ -140,4 +139,28 @@ test('Kilo free models work without a key and never get a rejected placeholder',
     core.setProvider('kilo',{key:'sk-fixture-kilo'});
     assert.deepEqual(await core.fetchModels('kilo',{refresh:true}),['paid/model','free/model']);
   } finally { globalThis.fetch=real; }
+});
+
+test('Hermes gets a providers entry for an endpoint it does not know',()=>{
+  const config=p('.hermes/config.yaml'), text=()=>fs.readFileSync(config,'utf8');
+  const hermes=(pid,model)=>switchAgents('hermes',pid,model,{includeMissing:true});
+  seed(config,'# mine\nmodel:\n  default: old\n  provider: nous\nproviders: {}\n');
+
+  hermes('kilo','kilo-auto/free');
+  assert.match(text(),/^# mine/);
+  assert.match(text(),/provider: "?custom:modelcfg-kilo/);
+  assert.match(text(),/modelcfg-kilo:\n    name: Kilo Gateway \(free\)\n    base_url: https:\/\/api.kilo.ai\/api\/gateway\n    default_model: kilo-auto\/free\n    api_key: anonymous/);
+  assert.equal(core.adapters.hermes.read().provider,'kilo');
+
+  core.setProvider('gw',{baseUrl:'https://gw.example/v1',key:'sk-fixture-gw'});
+  hermes('gw','m1');
+  assert.ok(text().includes('sk-fixture-gw'));
+  core.setProvider('gw',{key:''});
+  assert.ok(!text().includes('sk-fixture-gw'));
+
+  // An endpoint the user set up is selected as it is.
+  seed(config,'model:\n  default: old\n  provider: nous\nproviders:\n  mine:\n    base_url: https://gw.example/v1\n    key_env: MY_KEY\n');
+  hermes('gw','m2');
+  assert.match(text(),/provider: "?custom:mine/);
+  assert.ok(!text().includes('modelcfg-gw'));
 });

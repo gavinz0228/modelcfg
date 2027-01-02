@@ -168,10 +168,10 @@ test('hermes adapter handles empty credential pool arrays and YAML block boundar
   core.adapters.hermes.apply('myempty', 'Qwen4-35B-A3B-oQ4e-mtp', {
     label: 'My Empty', baseUrl: MOCK_BASE_URL, api: 'openai', key: 'hermes-key',
   });
-  const authAfter = core.readJson(authPath);
-  assert.equal(authAfter.credential_pool.myempty.length, 1);
-  assert.equal(authAfter.credential_pool.myempty[0].key, 'hermes-key');
-  assert.equal(authAfter.credential_pool.myempty[0].base_url, MOCK_BASE_URL);
+  // An empty pool is not a sign-in, so Hermes needs the endpoint in config.yaml.
+  const config = fs.readFileSync(core.p('.hermes/config.yaml'), 'utf8');
+  assert.match(config, /provider: "?custom:modelcfg-myempty/);
+  assert.ok(config.includes('modelcfg-myempty:') && config.includes(MOCK_BASE_URL) && config.includes('hermes-key'));
 });
 
 test('pi, opencode, and openclaw adapters + backupOnce & restoreAll', () => {
