@@ -59,3 +59,11 @@ test('failed validation plus blocked PR generates a single report',async()=>{
   assert.deepEqual(writes.map(w=>w[0]),['branch','commit','issue','failed']);
   assert.match(writes[2][1].body,/permissions/);
 });
+test('clean upstream run auto-closes an open compatibility issue',async()=>{
+  const {writes,run}=setup('success',verified.pi[0],false,'Check configuration and restore',
+    [{number:7,title:'Agent compatibility needs attention'}]);
+  await run();
+  assert.deepEqual(writes.map(w=>w[0]),['update']);
+  assert.equal(writes[0][1].issue_number,7);
+  assert.equal(writes[0][1].state,'closed');
+});

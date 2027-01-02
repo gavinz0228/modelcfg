@@ -26,12 +26,22 @@ export async function report(api,context,core) {
     }
   }
   const issueTitle='Agent compatibility needs attention';
-  async function notify(message) {
+  async function findIssue() {
     const issues=await api.paginate(api.rest.issues.listForRepo,{...repo,state:'open',creator:'github-actions[bot]'});
-    const issue=issues.find(i=>i.title===issueTitle&&!i.pull_request);
+    return issues.find(i=>i.title===issueTitle&&!i.pull_request);
+  }
+  async function notify(message) {
+    const issue=await findIssue();
     const body=message+'\n\n[Check logs]('+url+')';
     if(issue)await api.rest.issues.update({...repo,issue_number:issue.number,body});
     else await api.rest.issues.create({...repo,title:issueTitle,body});
+  }
+  async function closeIssue() {
+    const issue=await findIssue();
+    if(issue)await api.rest.issues.update({
+      ...repo,issue_number:issue.number,state:'closed',
+      body:'All checked agent releases passed configuration validation.\n\n[Check logs]('+url+')'
+    });
   }
   const summary=[
     failures.length && 'Configuration checks failed\n\n'+failures.join('\n'),
@@ -52,6 +62,7 @@ export async function report(api,context,core) {
   const branch=open?.head.ref||prefix+context.runId;
   if(same(await get('main'))){
     if(summary)await notify(summary);
+    else await closeIssue();
     if(open)await api.rest.pulls.update({...repo,pull_number:open.number,state:'closed'});
     return;
   }
@@ -74,4 +85,5 @@ export async function report(api,context,core) {
     return;
   }
   if(summary)await notify(summary);
+  else await closeIssue();
 }

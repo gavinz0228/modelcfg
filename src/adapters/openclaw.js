@@ -8,7 +8,7 @@ const BUILTIN = new Set(['anthropic', 'openai']);
 
 export default {
   label: 'OpenClaw',
-  configPath: '~/.clawdbot/clawdbot.json',
+  configPath: '~/.openclaw/openclaw.json',
   read() {
     const j = readJson(paths.openclaw[0]);
     const primary = j?.agents?.defaults?.model?.primary;
@@ -50,7 +50,10 @@ export default {
       existing.baseUrl = baseUrl;
       existing.api = clawApi;
       if (prov.key) existing.apiKey = prov.key;
-      else if (existing.apiKey === 'local' && !placeholder) delete existing.apiKey;
+      else if (!existing.apiKey || existing.apiKey === 'local' || existing.apiKey === 'anonymous') {
+        if (placeholder) existing.apiKey = placeholder;
+        else delete existing.apiKey;
+      }
       if (!existing.models?.some(m => m.id === model)) {
         existing.models = existing.models || [];
         existing.models.push({ id: model, name: model, input: ['text'], contextWindow: 32768, maxTokens: 8192 });

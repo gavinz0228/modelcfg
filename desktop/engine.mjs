@@ -23,7 +23,7 @@ async function request({route,method,data}){
   if(route==='install-cli' && method==='POST')return {status:200,body:install()};
   const url=new URL('/api/'+route,'http://localhost');
   if(!url.pathname.startsWith('/api/'))throw Error('Invalid API route');
-  if(method==='POST' && (url.pathname.endsWith('/switch')||url.pathname==='/api/restore') &&
+  if(method==='POST' && (url.pathname.endsWith('/switch')||/^\/api\/profiles\/[^/]+\/use$/.test(url.pathname)||url.pathname==='/api/restore') &&
      data?.dryRun!==true && !/^[a-f0-9]{64}$/.test(data?.revision||'')){
     throw Error('Review the configuration changes first.');
   }

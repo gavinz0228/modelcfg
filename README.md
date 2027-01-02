@@ -67,7 +67,7 @@ modelcfg key-rm nvidia --purge       # also delete snapshots that may hold it
 
 ```bash
 modelcfg providers                   # list providers
-modelcfg models [provider]           # list models (interactive provider pick if omitted)
+modelcfg models [provider] [--free]  # list models (--free: only those marked free)
 modelcfg test pi                     # live round-trip ping for pi's current provider
 modelcfg test nvidia                 # test any provider (pick model interactively)
 modelcfg ui [--port 4517] [--open]   # start local Web UI server
@@ -81,6 +81,21 @@ modelcfg restore                     # restore original agent files if unchanged
 modelcfg history purge               # delete all snapshots (they can contain keys)
 modelcfg ls --json                   # machine-readable JSON (works with ls/providers/keys/models/backups/test)
 ```
+
+### Profiles
+
+Save the provider and model of every agent under a name and switch back to them together.
+
+```bash
+modelcfg profile save work           # record the current assignments
+modelcfg profile ls
+modelcfg profile diff work           # what would change
+modelcfg profile use work            # accepts --dry-run and --revision=<hash>
+modelcfg profile rm work
+```
+
+Profiles live in `~/.modelcfg/profiles.json` and hold no keys. Agents on a provider modelcfg does
+not manage, such as Copilot's GitHub login, are left out and named when you save.
 
 ### Aliases and precedence
 
@@ -200,7 +215,9 @@ Messages. `all` leaves incompatible agents unchanged and says why.
 | Anthropic | | | yes |
 | OpenAI | yes | yes | |
 | DeepSeek, MiniMax | yes | yes | yes, at `/anthropic` |
-| NVIDIA NIM | yes | | |
+| NVIDIA NIM, Google Gemini, Cerebras, Mistral | yes | | |
+| Groq | yes | yes | |
+| OpenRouter | yes | yes | yes |
 | Kilo Gateway | yes | yes | yes |
 | OpenAI Codex (OAuth) | | yes (Codex and pi only) | |
 
@@ -215,7 +232,7 @@ placeholder token so your claude.ai login is not sent there.
 ## Providers
 
 Built-in presets: Ollama, LM Studio, omlx, Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA NIM,
-Kilo Gateway, OpenAI Codex (OAuth). Add/edit/remove via CLI (`modelcfg add`) or the Web UI; state lives
+Kilo Gateway, OpenRouter, Google Gemini, Groq, Cerebras, Mistral, OpenAI Codex (OAuth). Add/edit/remove via CLI (`modelcfg add`) or the Web UI; state lives
 in `~/.modelcfg/state.json`.
 
 - Local services (Ollama / LM Studio / omlx) are health-checked and their model list
@@ -225,17 +242,27 @@ in `~/.modelcfg/state.json`.
   Without a key only free models are listed. They are rate limited per IP address, and
   prompts and code may be logged or used for training, so do not send anything confidential.
 
+- OpenRouter, Google Gemini, Groq, Cerebras and Mistral have a free tier but need a key from the
+  provider. Limits change; check the provider's site. Beyond OpenRouter's `:free` models, a
+  request can be billed if your account has billing enabled. modelcfg never switches to a paid model by itself.
+
 ## Local HTTP API
 
 ```
 GET    /api/state                    # providers (masked keys) + current model per agent + backup count
-GET    /api/models/:providerId       # model list (5m cache; ?refresh=1 forces re-fetch)
+GET    /api/models/:providerId       # model list (5m cache; ?refresh=1 forces re-fetch, ?free=1 only free models)
 PUT    /api/providers/:id            # create/update provider (omit key to keep existing)
 POST   /api/providers/:id/reset      # reset built-in preset to defaults
 DELETE /api/providers/:id
 POST   /api/agents/:agentId/switch   # {provider, model} (use agentId="all" for all agents)
 POST   /api/test                     # {provider, model} or {agent} → live latency + reply
 GET    /api/backups                  # list .modelcfg.bak files
+POST   /api/history/purge            # delete all snapshots
+GET    /api/profiles                 # saved profiles
+PUT    /api/profiles/:name           # save current assignments, or {agents}
+GET    /api/profiles/:name/diff
+POST   /api/profiles/:name/use       # {dryRun, revision}
+DELETE /api/profiles/:name
 GET    /api/doctor                   # refresh version and config checks
 GET    /api/history                  # redacted summaries
 POST   /api/restore                  # {id, dryRun, revision} with optional id

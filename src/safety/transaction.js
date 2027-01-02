@@ -10,10 +10,11 @@ export const HOME = path.resolve(process.env.MODELCFG_HOME || os.homedir());
 export const p = (...parts) => path.join(HOME, ...parts);
 export const STATE_DIR = p('.modelcfg');
 export const STATE_FILE = p('.modelcfg/state.json');
+export const PROFILES_FILE = p('.modelcfg/profiles.json');
 const journal = p('.modelcfg/history');
 const lock = p('.modelcfg/write.lock');
 export const hash = text => text === null ? null : createHash('sha256').update(text).digest('hex');
-const allowed = new Set([STATE_FILE,p('.modelcfg/managed.json')]);
+const allowed = new Set([STATE_FILE,p('.modelcfg/managed.json'),PROFILES_FILE]);
 export function registerFiles(files) {
   for (const file of files) allowed.add(path.resolve(file));
 }
@@ -295,7 +296,7 @@ export function restore(id='original',options={}) {
     const targets=new Map(),last=new Map();
     for(const row of rows) for(const e of row.files) {
       if(!last.has(e.file)) last.set(e.file,e.to);
-      if(id==='original'?e.file!==STATE_FILE:row===selected) targets.set(e.file,e);
+      if(id==='original'?(e.file!==STATE_FILE && e.file!==PROFILES_FILE):row===selected) targets.set(e.file,e);
     }
     if(id==='original') for(const {file,bak} of backups()) {
       if(targets.has(file)) continue;

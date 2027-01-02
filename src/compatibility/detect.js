@@ -41,12 +41,12 @@ export function detect(id,fresh=false) {
     const result=run(id,['--version']);
     if(result.status===0)version=(result.stdout+'\n'+result.stderr).match(/\bv?(\d+\.\d+\.\d+(?:-[\w.-]+)?)/i)?.[1]||null;
     if(version) {
-      const major=Number(version.split('.')[0]);
-      const known=Number(registry[id].floor.split('.')[0]);
       const floor=registry[id].floor.split('.').map(Number);
-      const cmp=version.split('.').map((n,i)=>parseInt(n,10)-floor[i]).find(n=>n!==0)||0;
+      const core=version.replace(/-.*$/,'').split('.').map(Number);
+      const major=core[0], known=floor[0];
+      const cmp=core.map((n,i)=>n-(floor[i]||0)).find(n=>n!==0)||(version.includes('-')?-1:0);
       status=verified[id]?.includes(version)?'verified':
-        cmp>=0 && (major===known || id==='opencode' && major===2)?'unverified':'incompatible';
+        cmp>=0 && (major===known || id==='opencode' && major===2 || id==='openclaw' && major>=known)?'unverified':'incompatible';
       if(status==='incompatible')reason='Outside supported version range';
     } else if(result.error?.code!=='ENOENT' && !(process.platform==='win32' && result.status===1)) {
       status='unknown';reason='Cannot identify installed version';

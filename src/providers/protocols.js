@@ -15,6 +15,11 @@ const HOSTS = {
   'api.deepseek.com': { openai: ['responses', 'chat'], anthropic: 'https://api.deepseek.com/anthropic' },
   'api.minimax.io': { openai: ['responses', 'chat'], anthropic: 'https://api.minimax.io/anthropic' },
   'integrate.api.nvidia.com': { openai: ['chat'] },
+  'openrouter.ai': { openai: ['responses', 'chat'], anthropic: 'https://openrouter.ai/api' },
+  'generativelanguage.googleapis.com': { openai: ['chat'] },
+  'api.groq.com': { openai: ['responses', 'chat'] },
+  'api.cerebras.ai': { openai: ['chat'] },
+  'api.mistral.ai': { openai: ['chat'] },
   'chatgpt.com': { openai: ['responses'] },
 };
 
@@ -67,6 +72,16 @@ const CODEX_OAUTH = new Set(['codex', 'pi']);
 // or 'Bearer anonymous', and answers 401 to any other placeholder.
 export const anonymousKey = prov => (hostOf(prov?.baseUrl) === 'api.kilo.ai' ? 'anonymous' : '');
 export const ANONYMOUS_NOTICE = 'Kilo free models need no key. Prompts and code may be logged or used for training; do not send anything confidential.';
+
+const HOST_HINTS = {
+  'api.kilo.ai': { freeTier: true, keyRequired: false, note: ANONYMOUS_NOTICE },
+  'openrouter.ai': { freeTier: true, keyRequired: true, note: 'OpenRouter offers :free models with a free OpenRouter API key. Free-tier prompts may be logged.' },
+  'generativelanguage.googleapis.com': { freeTier: true, keyRequired: true, note: 'Google Gemini free tier requires a Gemini API key (free-tier prompts may be used by Google).' },
+  'api.groq.com': { freeTier: true, keyRequired: true, note: 'Groq Developer free tier is rate-limited and requires a Groq API key.' },
+  'api.cerebras.ai': { freeTier: true, keyRequired: true, note: 'Cerebras Inference free tier is rate-limited and requires a Cerebras API key.' },
+  'api.mistral.ai': { freeTier: true, keyRequired: true, note: 'Mistral Experiment free tier is rate-limited and requires a Mistral API key (prompts may be used for training).' },
+};
+export const providerNotice = prov => HOST_HINTS[hostOf(prov?.baseUrl)] || null;
 
 export function unsupported(message) {
   return Object.assign(new Error(message), { code: 'UNSUPPORTED' });

@@ -43,6 +43,10 @@ test('desktop pipe requires preview, rejects stale revisions and restores change
   assert.equal(applied.status,200);
   assert.equal(JSON.parse(fs.readFileSync(file)).model.name,'test');
   const id=applied.body.id;
+  assert.equal((await call('profiles/work',{},'PUT')).status,200);
+  assert.equal((await call('profiles/work/use',{})).status,400);
+  const plan=await call('profiles/work/use',{dryRun:true});
+  assert.equal((await call('profiles/work/use',{revision:plan.body.revision})).status,200);
   assert.equal((await call('restore',{id})).status,400);
   const undo=await call('restore',{id,dryRun:true});
   assert.equal((await call('restore',{id,revision:undo.body.revision})).status,200);

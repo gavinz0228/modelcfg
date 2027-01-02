@@ -59,6 +59,19 @@ export function patchToml(text,edits) {
     if(value===undefined) {
       delete obj[key];
       lines.splice(index,1,...(comment.trim()?[comment.trim()]:[]));
+      if(parent && !comment.trim() && !Object.keys(obj).length) {
+        const hIdx=lines.findIndex(l=>(l.match(/^\s*\[([^[\]]+)\]\s*(?:#.*)?$/)?.[1]||'').replace(/["'\s]/g,'')===parent);
+        if(hIdx>=0) {
+          let end=hIdx+1;
+          while(end<lines.length && !/^\s*\[/.test(lines[end])) end++;
+          if(lines.slice(hIdx+1,end).every(l=>!l.trim())) {
+            lines.splice(hIdx,end-hIdx);
+            if(hIdx>0 && !lines[hIdx-1].trim() && (hIdx===lines.length || !lines[hIdx]?.trim())) lines.splice(hIdx-1,1);
+            const grand=keys.slice(0,-2).reduce((o,k)=>o?.[k],expected);
+            if(grand) delete grand[keys.at(-2)];
+          }
+        }
+      }
     } else {
       obj[key]=value;
       const line=key+' = '+JSON.stringify(value)+comment;
@@ -94,6 +107,7 @@ function hermesDoc(text) {
   if(doc.has('model') && !yaml.isMap(doc.get('model',true)))fail();
   return doc;
 }
+export const hermesSlug=name=>'custom:'+String(name).trim().toLowerCase().replace(/ /g,'-');
 export function readHermesProviders(text) {
   const js=hermesDoc(text).toJS()??{};
   return {providers:js.providers??{},legacy:Array.isArray(js.custom_providers)?js.custom_providers:[]};

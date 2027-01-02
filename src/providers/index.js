@@ -1,6 +1,7 @@
-import {configStamp,checkFormat,HOME,p,STATE_FILE,STATE_DIR,registerFiles,readJson,writeJson,transaction} from '../safety/transaction.js';
+import {configStamp,checkFormat,HOME,p,STATE_FILE,STATE_DIR,registerFiles,readJson,readText,writeJson,transaction} from '../safety/transaction.js';
+import {readHermesProviders,hermesSlug} from '../adapters/formats.js';
 import {clearCredentials} from '../safety/credentials.js';
-import {anonymousKey,route,defaultRoute,anthropicRoot,isOfficialAnthropic,hostOf,chatModelFirst} from './protocols.js';
+import {anonymousKey,providerNotice,route,defaultRoute,anthropicRoot,isOfficialAnthropic,hostOf,chatModelFirst} from './protocols.js';
 export * from './protocols.js';
 const legacy=p('.llm-switcher/state.json');
 registerFiles([legacy]);
@@ -15,9 +16,14 @@ const PRESETS = {
   openai:   { label: 'OpenAI',           baseUrl: 'https://api.openai.com/v1',  api: 'openai',    key: '' },
   deepseek: { label: 'DeepSeek',         baseUrl: 'https://api.deepseek.com/v1', api: 'openai',   key: '' },
   minimax:  { label: 'MiniMax',          baseUrl: 'https://api.minimax.io/v1',  api: 'openai',    key: '' },
-  nvidia:   { label: 'NVIDIA NIM',       baseUrl: 'https://integrate.api.nvidia.com/v1', api: 'openai', key: '' },
-  kilo:     { label: 'Kilo Gateway (free)', baseUrl: 'https://api.kilo.ai/api/gateway', api: 'openai', key: '' },
-  'openai-codex': { label: 'OpenAI Codex (OAuth)', baseUrl: 'https://chatgpt.com/backend-api/codex', api: 'openai', key: '' },
+  nvidia:     { label: 'NVIDIA NIM',              baseUrl: 'https://integrate.api.nvidia.com/v1',             api: 'openai', key: '' },
+  kilo:       { label: 'Kilo Gateway (free)',     baseUrl: 'https://api.kilo.ai/api/gateway',                 api: 'openai', key: '' },
+  openrouter: { label: 'OpenRouter (free tier)',  baseUrl: 'https://openrouter.ai/api/v1',                    api: 'openai', key: '' },
+  google:     { label: 'Google Gemini (free tier)', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', api: 'openai', key: '' },
+  groq:       { label: 'Groq (free tier)',        baseUrl: 'https://api.groq.com/openai/v1',                  api: 'openai', key: '' },
+  cerebras:   { label: 'Cerebras (free tier)',    baseUrl: 'https://api.cerebras.ai/v1',                      api: 'openai', key: '' },
+  mistral:    { label: 'Mistral (free tier)',     baseUrl: 'https://api.mistral.ai/v1',                       api: 'openai', key: '' },
+  'openai-codex': { label: 'OpenAI Codex (OAuth)', baseUrl: 'https://chatgpt.com/backend-api/codex',         api: 'openai', key: '' },
 };
 
 function sanitizeId(s) {
@@ -109,6 +115,7 @@ function resetPreset(id,stamp) {return mutate(id,()=>resetEntry(id),stamp);}
 function publicProviders() {
   const out = {};
   for (const [pid, prov] of Object.entries(state.providers)) {
+    const hint = providerNotice(prov);
     out[pid] = {
       label: prov.label || pid,
       baseUrl: prov.baseUrl || '',
@@ -118,6 +125,7 @@ function publicProviders() {
       hasKey: Boolean(prov.key),
       keyMask: maskKey(prov.key),
       isPreset: isPreset(pid),
+      ...(hint ? { freeTier: hint.freeTier, keyRequired: hint.keyRequired, notice: hint.note } : {}),
     };
   }
   return out;
@@ -200,7 +208,7 @@ function resetEntry(pid) {
 
 /**
  * Resolve a provider by ID without mutating state.providers.
- * Checks state.providers first, then falls back to Hermes' credential pool (custom:*).
+ * Checks state.providers first, then falls back to Hermes' credential pool and config.yaml (custom:*).
  */
 function resolveProvider(pid) {
   if (!pid) return null;
@@ -215,42 +223,65 @@ function resolveProvider(pid) {
         label: pid,
         baseUrl: entry.base_url,
         api: 'openai',
-        key: entry.key || '',
+        key: entry.key || entry.api_key || '',
         ephemeral: true,
       };
     }
   }
+  try {
+    const raw = readText(p('.hermes/config.yaml'));
+    if (raw !== null) {
+      const cfg = readHermesProviders(raw);
+      for (const [name, entry] of Object.entries(cfg.providers)) {
+        const baseUrl = entry?.base_url || entry?.url || entry?.api;
+        if (baseUrl && hermesSlug(name) === pid) {
+          return { label: entry.name || pid, baseUrl, api: 'openai', key: entry.api_key || entry.key || '', ephemeral: true };
+        }
+      }
+      const legacy = cfg.legacy.find(e => e?.name && hermesSlug(e.provider_key || e.name) === pid);
+      const legacyUrl = legacy?.base_url || legacy?.url || legacy?.api;
+      if (legacy && legacyUrl) {
+        return { label: legacy.name || pid, baseUrl: legacyUrl, api: 'openai', key: legacy.api_key || legacy.key || '', ephemeral: true };
+      }
+    }
+  } catch {}
   return null;
 }
 
 // ---------- model discovery & connectivity ----------
 
-const modelCache = new Map(); // pid -> { at, models, error, reason }
-const inFlightModels = new Map(); // pid -> Promise<string[]>
+const isFreeModel = m => typeof m === 'string'
+  ? /(?:^|[:/])free$/i.test(m)
+  : Boolean(m?.isFree || /(?:^|[:/])free$/i.test(m?.id || '') ||
+      (m?.pricing && Number(m.pricing.prompt) === 0 && Number(m.pricing.completion) === 0));
 
-async function fetchModels(pid, { refresh = false, probeNoKey = false } = {}) {
+const modelCache = new Map(); // pid -> { at, models, freeModels, error, reason }
+const inFlightModels = new Map(); // pid -> Promise<{ models, freeModels }>
+
+async function fetchModels(pid, { refresh = false, probeNoKey = false, freeOnly = false } = {}) {
   const prov = resolveProvider(pid);
   if (!prov) return null;
 
   if (!prov.baseUrl) {
-    modelCache.set(pid, { at: Date.now(), models: [], error: 'Base URL not configured', reason: 'no_url' });
+    modelCache.set(pid, { at: Date.now(), models: [], freeModels: [], error: 'Base URL not configured', reason: 'no_url' });
     return [];
   }
 
   // Known cloud presets without an API key cannot list models; skip the guaranteed 401
   // unless explicitly probing. Custom endpoints (even remote) are still probed.
   if (!prov.key && isPreset(pid) && !isLocalUrl(prov.baseUrl) && !anonymousKey(prov) && !probeNoKey) {
-    modelCache.set(pid, { at: Date.now(), models: [], error: 'API key not set', reason: 'no_key' });
+    modelCache.set(pid, { at: Date.now(), models: [], freeModels: [], error: 'API key not set', reason: 'no_key' });
     return [];
   }
 
+  const pickList = entry => (freeOnly ? entry.freeModels : entry.models);
   const cached = modelCache.get(pid);
   if (!refresh && cached) {
     const ttl = cached.error ? MODEL_CACHE_ERR_TTL : MODEL_CACHE_OK_TTL;
-    if (Date.now() - cached.at < ttl) return cached.models;
+    if (Date.now() - cached.at < ttl) return pickList(cached);
   }
 
-  if (!refresh && inFlightModels.has(pid)) return inFlightModels.get(pid);
+  if (!refresh && inFlightModels.has(pid)) return inFlightModels.get(pid).then(pickList);
 
   const task = Promise.resolve().then(async () => {
     const url = prov.api === 'anthropic' ? anthropicRoot(prov.baseUrl) + '/v1/models'
@@ -272,27 +303,37 @@ async function fetchModels(pid, { refresh = false, probeNoKey = false } = {}) {
       const raw = Array.isArray(j) ? j : (j.data || j.models || j.result || []);
       // Without a key only the free models answer, so do not offer the others.
       const usable = !prov.key && anonymousKey(prov) ? raw.filter(m=>m?.isFree) : raw;
-      const list = chatModelFirst([...new Set(usable.map(m=>typeof m==='string'?m:m?.id).filter(m=>typeof m==='string' && m.trim()))]);
-      if(inFlightModels.get(pid)===task) modelCache.set(pid, { at: Date.now(), models: list, error: null, reason: null });
-      return list;
+      // Google lists "models/gemini-x"; agents know the model as "gemini-x".
+      const google = hostOf(prov.baseUrl) === 'generativelanguage.googleapis.com';
+      const toId = m => {
+        const id = typeof m === 'string' ? m : m?.id;
+        return google && typeof id === 'string' ? id.replace(/^models\//, '') : id;
+      };
+      const cleanIds = items => chatModelFirst([...new Set(items.map(toId).filter(id => typeof id === 'string' && id.trim()))]);
+      const list = cleanIds(usable);
+      const freeModels = cleanIds(usable.filter(isFreeModel));
+      const entry = { at: Date.now(), models: list, freeModels, error: null, reason: null };
+      if(inFlightModels.get(pid)===task) modelCache.set(pid, entry);
+      return entry;
     } catch (e) {
       const reason = e?.reason || (e?.name === 'TimeoutError' ? 'timeout' : 'offline');
       const error = e?.name === 'TimeoutError' ? 'Timed out (4s)' : String(e?.message || e);
-      if(inFlightModels.get(pid)===task) modelCache.set(pid, { at: Date.now(), models: [], error, reason });
-      return [];
+      const entry = { at: Date.now(), models: [], freeModels: [], error, reason };
+      if(inFlightModels.get(pid)===task) modelCache.set(pid, entry);
+      return entry;
     } finally {
       if(inFlightModels.get(pid)===task) inFlightModels.delete(pid);
     }
   });
 
   inFlightModels.set(pid, task);
-  return task;
+  return task.then(pickList);
 }
 
 function modelMeta(pid) {
   const c = modelCache.get(pid);
-  if (!c) return { error: null, reason: null };
-  return { error: c.error || null, reason: c.reason || null };
+  if (!c) return { error: null, reason: null, freeModels: [] };
+  return { error: c.error || null, reason: c.reason || null, freeModels: c.freeModels || [] };
 }
 
 function modelError(pid) {

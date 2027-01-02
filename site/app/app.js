@@ -52,7 +52,7 @@ function error(e){
   box.hidden=false;box.textContent=e.message||String(e);
 }
 async function api(url,method='GET',data){
-  if(state?.stamp && url.startsWith('providers/') && method!=='GET')url+='?stamp='+state.stamp;
+  if(state?.stamp && (url.startsWith('providers/') || url.startsWith('profiles/') && method!=='POST' || url==='history/purge') && method!=='GET')url+='?stamp='+state.stamp;
   if(demo() && method!=='GET')throw Error('Demo is read-only');
   if(desktop){
     const {status,body}=await desktop.invoke('engine',{request:{route:url,method,data}})
@@ -190,16 +190,17 @@ async function updateModels(force=false,initial=''){
   };
   const data=await models(pid,force);
   if(seq!==selection||!input.isConnected||pid!==$('#provider').value)return;
+  const free=new Set(data.freeModels||[]);
   $('#models').innerHTML=data.models.map(m=>opt(m,m)).join('');
   if(!edited&&!input.value)input.value=data.models[0]||'';
-  picker.innerHTML=$('#models').innerHTML;
+  picker.innerHTML=data.models.map(m=>opt(m,free.has(m)?m+' (free)':m)).join('');
   picker.parentElement.hidden=!data.models.length;
   summary=data.error?data.error+' · Type a model ID':liveStatus(data);
   $('#health').textContent=summary;
   syncPicker();
 }
 function providersView(){
-  return '<section class="grid">'+entries().map(([id,p])=>'<button class="card provider" data-provider="'+escape(id)+'"><span class="line"><strong class="cut">'+escape(providerName(id))+'</strong>'+icon('edit',16)+'</span><span class="mono cut">'+escape(p.baseUrl||'No URL')+'</span><span class="line">'+dot(id)+'<small>'+escape(p.hasKey?'Key saved':p.api)+'</small></span></button>').join('')+'</section>';
+  return '<section class="grid">'+entries().map(([id,p])=>'<button class="card provider" data-provider="'+escape(id)+'"><span class="line"><strong class="cut">'+escape(providerName(id))+'</strong>'+icon('edit',16)+'</span><span class="mono cut">'+escape(p.baseUrl||'No URL')+'</span><span class="line">'+dot(id)+'<small>'+escape(p.hasKey?'Key saved':p.freeTier?(p.keyRequired?'Free tier · key needed':'Free · no key'):p.api)+'</small></span></button>').join('')+'</section>';
 }
 function diagnostics(){
   const c=state.clients;
@@ -207,11 +208,11 @@ function diagnostics(){
     c.result.map(x=>'<p class="mono">'+escape(x.label)+' '+escape(x.version||'')+' · '+escape(x.file)+
       (x.version&&x.version!==c.version?' · Version mismatch. Update the older installation.':'')+'</p>').join('')+
     (!c.result.length?(c.canInstall?action('install-cli','Install CLI in ~/.local/bin'):'<p>Move modelcfg.app to Applications to install the CLI.</p>'):'')+'</section>':'';
-  return info+'<section class="card">'+state.agents.map(a=>'<div class="item detail"><div class="identity">'+agentLogo(a.id)+'<div><strong>'+escape(a.label)+'</strong> <small>'+escape(a.version)+'</small><p class="mono">'+escape(a.configPath)+'</p><p>'+escape(a.reason)+'</p></div></div><span class="badge '+(a.valid===false?'bad':a.status==='verified'?'good':'warn')+'">'+escape(a.valid===false?'Invalid config':a.status||'Demo')+'</span></div>').join('')+'</section>';
+  return info+'<section class="card">'+state.agents.map(a=>'<div class="item detail"><div class="identity">'+agentLogo(a.id)+'<div><strong>'+escape(a.label)+'</strong> <small>'+escape(a.version)+'</small><p class="mono">'+escape(a.configPath)+'</p><p>'+escape(a.reason)+'</p></div></div><div class="diag-right"><small class="diag-test" data-diag-status="'+escape(a.id)+'">'+escape(a.current?a.current.provider+'/'+a.current.model:'Not configured')+'</small><span class="badge '+(a.valid===false?'bad':a.status==='verified'?'good':'warn')+'">'+escape(a.valid===false?'Invalid config':a.status||'Demo')+'</span></div></div>').join('')+'</section>';
 }
 function historyView(){
   if(!history.length)return '<div class="card empty"><h2>No changes yet</h2><p>When you change a model, you can undo it here.</p></div>';
-  return '<section class="card">'+history.map((r,i)=>'<div class="item detail"><div><strong>'+escape(({restore:'Restore',switch:'Model switch',provider:'Provider update'})[r.action])+'</strong><p>'+new Date(r.at).toLocaleString()+' · '+r.files.length+' files</p><p class="mono">'+escape(r.files.map(f=>f.file).join(', '))+'</p></div><button data-restore="'+escape(r.id)+'">'+(i?'Restore':'Undo')+'</button></div>').join('')+'</section>';
+  return '<section class="card">'+history.map((r,i)=>'<div class="item detail"><div><strong>'+escape(({restore:'Restore',switch:'Model switch',provider:'Provider update',profile:'Profile'})[r.action]||r.action)+'</strong><p>'+new Date(r.at).toLocaleString()+' · '+r.files.length+' files</p><p class="mono">'+escape(r.files.map(f=>f.file).join(', '))+'</p></div><button data-restore="'+escape(r.id)+'">'+(i?'Restore':'Undo')+'</button></div>').join('')+'</section>';
 }
 async function render(refresh=false){
   const seq=++version;
@@ -248,8 +249,10 @@ async function render(refresh=false){
     $('#summary').textContent='Select an agent to switch models.';
     $('#nearby').innerHTML=nearby().map(([id])=>'<span>'+dot(id)+'<b class="cut">'+escape(providerName(id))+'</b></span>').join('');
   }
+  const canTestAll=page==='diagnostics'&&state.agents.some(a=>a.current?.provider&&a.current?.model);
+  const canPurge=page==='history'&&!demo()&&(history.length||state.backupCount);
   $('#actions').innerHTML=action('refresh','Refresh','refresh','icon')+
-    (page==='providers'?action('add','Add provider','plus','primary'):page==='agents'?action('all','Switch all','switch'):page==='history'&&!demo()?action('original','Restore original','history'):'');
+    (page==='providers'?action('add','Add provider','plus','primary'):page==='agents'?(quick?'':action('profiles','Profiles','providers'))+action('all','Switch all','switch'):page==='history'&&!demo()?(canPurge?action('purge-history','Purge history','x','danger'):'')+action('original','Restore original','history'):canTestAll?action('test-all','Test configured','switch'):'');
   $('#content').innerHTML=({agents:agentView,providers:providersView,history:historyView,diagnostics})[page]();
   $('#content').setAttribute('aria-busy','false');
   if(page==='agents'){
@@ -264,11 +267,13 @@ async function render(refresh=false){
 function editProvider(id){
   editing=id;
   const p=state.providers[id]||{};
+  const proto=p.api==='anthropic'?'anthropic':(['responses','chat'].includes(p.wireApi)?p.wireApi:'openai');
   const field=(label,key,value,attrs='')=>'<label>'+label+'<input name="'+key+'" value="'+escape(value)+'" '+attrs+'></label>';
   dialog(id?'Edit provider':'Add provider','<form id="provider-form"><div class="pair">'+field('ID','id',id,id?'readonly':'required pattern="[A-Za-z0-9_\\-]+"')+
     field('Name','label',p.label,'required')+'</div>'+field('Base URL','baseUrl',p.baseUrl,'required type="url" placeholder="http://localhost:2345/v1"')+
     field('Anthropic URL (optional)','anthropicUrl',p.anthropicUrl,'type="url" placeholder="For Claude Code, if it differs"')+
-    '<label>Protocol<select name="protocol">'+opt('openai','OpenAI compatible',p.api)+opt('chat','Chat Completions',p.wireApi)+opt('responses','Responses',p.wireApi)+opt('anthropic','Anthropic Messages',p.api)+'</select></label>'+
+    '<label>Protocol<select name="protocol">'+opt('openai','OpenAI compatible',proto)+opt('chat','Chat Completions',proto)+opt('responses','Responses',proto)+opt('anthropic','Anthropic Messages',proto)+'</select></label>'+
+    (p.notice?'<p class="hint">'+escape(p.notice)+'</p>':'')+
     (demo()?'<p>Demo changes stay in this tab. API keys are disabled.</p>':field('API key','key','', 'type="password" autocomplete="new-password" placeholder="'+escape(p.hasKey?p.keyMask+' · Leave blank to keep':'Optional')+'"')+
     (p.hasKey?'<label class="check"><input type="checkbox" name="clear"> Clear saved key and managed copies</label>'+
     '<label class="check"><input type="checkbox" name="purge"> With it, delete all History snapshots (no undo)</label>':''))+
@@ -315,42 +320,55 @@ function selectionData(){
 }
 function anonymousNotice(id){
   const p=state.providers[id];
-  return p&&!p.hasKey&&p.baseUrl.startsWith('https://api.kilo.ai/')?
-    '<p class="warn">Kilo free models need no key. Prompts and code may be logged or used for training; do not send anything confidential.</p>':'';
+  return p&&!p.hasKey&&p.notice?'<p class="warn">'+escape(p.notice)+'</p>':'';
 }
-async function review(id){
+async function review(id,profileName){
   const seq=selection;
-  const payload=id?{id}:selectionData();
-  const url=id?'restore':'agents/'+target+'/switch';
-  const agents=state.agents.filter(a=>target==='all'||a.id===target);
-  const result=demo()?{files:id?demoHistory.find(h=>h.id===id).files:agents.map(a=>({kind:'edit',file:a.configPath,fields:['model']}))}:
+  const payload=id?{id}:profileName?{}:selectionData();
+  const url=id?'restore':profileName?'profiles/'+encodeURIComponent(profileName)+'/use':'agents/'+target+'/switch';
+  const agents=profileName?Object.entries(state.profiles[profileName]?.agents||{}).map(([a,cfg])=>{
+    const row=state.agents.find(x=>x.id===a);
+    return {file:row?.configPath||a,kind:'edit',fields:['model'],agent:a,cfg};
+  }):state.agents.filter(a=>target==='all'||a.id===target);
+  const result=demo()?{files:id?demoHistory.find(h=>h.id===id).files:profileName?agents.map(x=>({kind:'edit',file:x.file,fields:['model']})):agents.map(a=>({kind:'edit',file:a.configPath,fields:['model']}))}:
     await api(url,'POST',{...payload,dryRun:true});
   if(seq!==selection)return;
-  if(!id&&((narrow.matches&&!sheet.open)||$('#model').value.trim()!==payload.model))return;
+  if(!id&&!profileName&&((narrow.matches&&!sheet.open)||$('#model').value.trim()!==payload.model))return;
   if(!result.files.length){
     if(sheet.open)$('#health').textContent='No changes needed';
     else toast('No changes needed');
     return;
   }
-  preview={id,url,payload,result};
+  preview={id,profileName,url,payload,result};
   const skipped=(result.skipped?.length?'<p>Skipped · '+escape(result.skipped.join(', '))+'</p>':'')+
     (result.unsupported||[]).map(u=>'<p class="warn">Left unchanged · '+escape(u.label+' '+u.reason)+'</p>').join('');
   const warnings=result.results?.filter(a=>a.status==='unverified').map(a=>a.label);
-  dialog(id?'Review restore':'Review changes',
-    (id?'<p>Restore the previous contents of these files. This may bring back earlier API keys.</p>':'<p>Switch '+escape(target==='all'?'all installed agents':agents[0]?.label)+' to <b>'+escape(payload.provider+'/'+payload.model)+'</b>.</p>')+
+  const summaryText=id?'<p>Restore the previous contents of these files. This may bring back earlier API keys.</p>'
+    :profileName?'<p>Apply profile <b>'+escape(profileName)+'</b> across '+escape(Object.keys(state.profiles[profileName]?.agents||{}).join(', '))+'.</p>'
+    :'<p>Switch '+escape(target==='all'?'all installed agents':agents[0]?.label)+' to <b>'+escape(payload.provider+'/'+payload.model)+'</b>.</p>';
+  dialog(id?'Review restore':profileName?'Apply profile':'Review changes',
+    summaryText+
     anonymousNotice(payload?.provider)+skipped+(warnings?.length?'<p class="warn">Unverified versions · '+escape(warnings.join(', '))+'</p>':'')+
     '<div class="changes">'+result.files.map(f=>'<div class="change"><code>'+escape(f.file)+'</code><small>'+escape(f.kind+' · '+f.fields.join(', '))+'</small></div>').join('')+'</div>'+
-    '<p>'+(demo()?'Simulation only. No files will change.':'A snapshot will be saved before writing.')+'</p><div class="actions">'+action('close','Cancel')+action('confirm',id?'Restore':'Apply changes',null,'primary')+'</div>');
+    '<p>'+(demo()?'Simulation only. No files will change.':'A snapshot will be saved before writing.')+'</p><div class="actions">'+action('close','Cancel')+action('confirm',id?'Restore':profileName?'Apply profile':'Apply changes',null,'primary')+'</div>');
 }
 async function apply(){
-  const {id,url,payload,result}=preview;
+  const {id,profileName,url,payload,result}=preview;
   if(demo()){
     const before=structuredClone(state.agents);
     if(id)state.agents=structuredClone(demoHistory.find(h=>h.id===id).before);
-    else for(const a of state.agents)if(target==='all'||a.id===target)a.current=payload;
+    else if(profileName){
+      const prof=state.profiles[profileName]?.agents||{};
+      for(const a of state.agents)if(prof[a.id])a.current=structuredClone(prof[a.id]);
+    } else for(const a of state.agents)if(target==='all'||a.id===target)a.current=payload;
     demoHistory.unshift({id:String(Date.now()),at:Date.now(),action:id?'restore':'switch',before,files:result.files});
   }else await api(url,'POST',{...payload,revision:result.revision});
-  await render(true);toast(demo()?'Simulation updated':id?'Configuration restored':'Changes applied');
+  await render(true);toast(demo()?'Simulation updated':id?'Configuration restored':profileName?'Profile applied':'Changes applied');
+}
+function openProfiles(){
+  const rows=Object.entries(state.profiles||{});
+  const list=rows.length?rows.map(([name,p])=>'<div class="item detail"><div><strong>'+escape(name)+'</strong><p class="mono">'+escape(Object.entries(p.agents||{}).map(([a,c])=>a+'='+c.provider+'/'+c.model).join(', '))+'</p></div><div class="actions"><button type="button" data-profile-use="'+escape(name)+'" class="primary">Apply</button><button type="button" data-profile-rm="'+escape(name)+'" class="danger">Delete</button></div></div>').join(''):'<p class="hint">No profiles saved yet. Save your current agent assignments below.</p>';
+  dialog('Profiles','<div class="card">'+list+'</div><form id="profile-form"><label>Save current agent models as<input name="name" required pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{0,63}" placeholder="e.g. local-dev or work"></label><div class="actions">'+action('close','Cancel')+'<button class="primary">Save profile</button></div></form>');
 }
 async function perform(key,el){
   if(key==='install-cli' && desktop){
@@ -361,6 +379,35 @@ async function perform(key,el){
   if(key==='close')return modal.close();
   if(key==='dismiss')return sheet.close();
   if(key==='add')return editProvider('');
+  if(key==='profiles')return openProfiles();
+  if(key==='profile-save'){
+    const name=String(new FormData($('#profile-form')).get('name')||'').trim();
+    let skipped='';
+    if(demo()){
+      const agents={};
+      for(const a of state.agents)if(a.current?.provider&&a.current?.model)agents[a.id]={...a.current};
+      if(!Object.keys(agents).length)throw Error('No configured agents to save');
+      state.profiles={...state.profiles,[name]:{updatedAt:Date.now(),agents}};
+    }else{
+      const saved=await api('profiles/'+encodeURIComponent(name),'PUT',{});
+      state.profiles=saved.profiles;state.stamp=saved.stamp;
+      if(saved.skipped.length)skipped=' · Not included: '+saved.skipped.map(s=>s.label).join(', ');
+    }
+    openProfiles();
+    return toast('Profile '+name+' saved'+skipped);
+  }
+  if(el?.dataset.profileUse)return review(null,el.dataset.profileUse);
+  if(el?.dataset.profileRm){
+    const name=el.dataset.profileRm;
+    if(!confirm('Delete profile '+name+'?'))return;
+    if(demo())delete state.profiles[name];
+    else{
+      const left=await api('profiles/'+encodeURIComponent(name),'DELETE');
+      state.profiles=left.profiles;state.stamp=left.stamp;
+    }
+    openProfiles();
+    return toast('Profile '+name+' deleted');
+  }
   if(key==='all')return choose('all',true);
   if(key==='refresh')return render(true);
   if(key==='reload-models')return updateModels(true,$('#model').value);
@@ -372,6 +419,30 @@ async function perform(key,el){
     });
   }
   if(key==='original')return review('original');
+  if(key==='purge-history')return dialog('Purge history','<p>Delete all saved snapshots and any backup files holding API keys? Earlier changes can no longer be undone.</p><div class="actions">'+action('close','Cancel')+action('confirm-purge','Purge history',null,'danger')+'</div>');
+  if(key==='confirm-purge'){
+    const r=await api('history/purge','POST');
+    await render(true);
+    return toast('Deleted '+r.snapshots+' snapshots'+(r.copies?' and '+r.copies+' backup copies':''));
+  }
+  if(key==='test-all'){
+    const list=state.agents.filter(a=>a.current?.provider&&a.current?.model);
+    if(!list.length)return toast('No configured agents to test');
+    let ok=0,bad=0;
+    await Promise.all(list.map(async a=>{
+      const slot=document.querySelector('[data-diag-status="'+a.id+'"]');
+      if(slot){slot.dataset.state='';slot.textContent='Testing…';}
+      try{
+        const r=demo()?{protocol:state.providers[a.current.provider]?.api==='anthropic'?'anthropic':'chat',ms:42}:await api('test','POST',{agent:a.id,provider:a.current.provider,model:a.current.model});
+        ok++;
+        if(slot?.isConnected){slot.dataset.state='good';slot.textContent='✓ '+(r.protocol||'ok')+' · '+r.ms+' ms';}
+      }catch(e){
+        bad++;
+        if(slot?.isConnected){slot.dataset.state='bad';slot.textContent='! '+e.message;}
+      }
+    }));
+    return toast('Tested '+list.length+' agents: '+ok+' passed'+(bad?', '+bad+' failed':''));
+  }
   if(key==='switch')return review();
   if(key==='confirm')return apply();
   if(['save','delete','reset','verify'].includes(key))return saveProvider(key);
@@ -391,11 +462,11 @@ async function run(key,el){
   finally{busy=false;if(disable)el.disabled=false}
 }
 document.addEventListener('click',e=>{
-  const el=e.target.closest('button[data-act],button[data-provider],button[data-agent],button[data-restore]');
+  const el=e.target.closest('button[data-act],button[data-provider],button[data-agent],button[data-restore],button[data-profile-use],button[data-profile-rm]');
   if(el)run(el.dataset.act,el);
 });
 document.addEventListener('submit',e=>{
-  e.preventDefault();run(e.target.id==='switch'?'switch':'save',e.submitter);
+  e.preventDefault();run(e.target.id==='switch'?'switch':e.target.id==='profile-form'?'profile-save':'save',e.submitter);
 });
 if(desktop){
   if(quick){

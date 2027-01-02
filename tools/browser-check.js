@@ -132,8 +132,27 @@ try {
     await page.click('[data-act=confirm]');
     await sheet.waitFor({state:'hidden'});
     await page.locator('.agent .model b').filter({hasText:'review-model'}).first().waitFor();
+    await page.click('[data-act=profiles]');
+    await page.fill('#profile-form input[name=name]','ui-check');
+    await page.click('#profile-form button.primary');
+    await page.click('[data-profile-use=ui-check]');
+    if(hosted){
+      await page.locator('#modal [data-act=confirm]').waitFor();
+      assert.match(await page.innerText('#modal'),/Apply profile.*ui-check/s);
+      await fit();
+      await page.click('[data-act=confirm]');
+      await page.waitForSelector('#modal',{state:'hidden'});
+    }else{
+      // Already applied, so there is nothing to review.
+      await page.getByText('No changes needed').waitFor();
+      page.once('dialog',d=>d.accept());
+      await page.click('[data-profile-rm=ui-check]');
+      await page.waitForSelector('[data-profile-use=ui-check]',{state:'detached'});
+      await fit();
+      await page.click('[data-act=close]');
+    }
     await page.click('nav a[href="#history"]');
-    await page.click('[data-restore]');
+    await page.locator('.item').filter({hasText:/Model switch/}).first().locator('[data-restore]').click();
     await page.click('[data-act=confirm]');
     await page.waitForSelector('#modal',{state:'hidden'});
     await fit();
@@ -145,6 +164,17 @@ try {
     await page.click('nav a[href="#diagnostics"]');
     await page.waitForSelector('.detail');
     await fit();
+    if(hosted){
+      await page.click('[data-act=test-all]');
+      await page.locator('.diag-test[data-state=good]').first().waitFor();
+      await fit();
+    }else{
+      await page.click('nav a[href="#history"]');
+      await page.click('[data-act=purge-history]');
+      await page.click('[data-act=confirm-purge]');
+      await page.getByText('No changes yet').waitFor();
+    }
+    await page.screenshot({path:'diagnostics-'+width+'.png',fullPage:true,animations:'disabled'});
     assert.deepEqual(errors,[]);
     await page.close();
   }

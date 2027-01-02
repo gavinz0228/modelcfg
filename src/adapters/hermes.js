@@ -2,13 +2,13 @@ import { paths } from '../compatibility/detect.js';
 import { stage, readText, readJson } from '../safety/transaction.js';
 import { ownKey, isManaged } from '../safety/credentials.js';
 import { sanitizeId, normUrl, state } from '../providers/index.js';
-import { readHermesYaml, readHermesProviders, updateHermesYaml } from './formats.js';
+import { readHermesYaml, readHermesProviders, updateHermesYaml, hermesSlug } from './formats.js';
 import { route, unsupported, anonymousKey } from '../providers/protocols.js';
 
 // Providers Hermes knows by name, under the ids modelcfg uses for them.
 const BUILTIN = { deepseek: 'deepseek', lmstudio: 'lmstudio', openrouter: 'openrouter', nous: 'nous' };
 const PREFIX = 'modelcfg-';
-const slug = name => 'custom:' + String(name).trim().toLowerCase().replace(/ /g, '-');
+const slug = hermesSlug;
 const ownEntry = e => /^(MODELCFG|LLM_SWITCHER)_/.test(e?.label ?? '');
 
 /** An endpoint the user already configured for this address, whose credential stays theirs. */

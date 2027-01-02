@@ -10,7 +10,8 @@ import {
   HOME, STATE_DIR,
   state, publicProviders, setProvider, deleteProvider, resetPreset, resolveProvider,
   adapters, agentStatus, history, restore, switchAgents, fetchModels, modelMeta, pingProvider,
-  sanitizeId, maskKey, backups, restoreAll, purgeHistory, anonymousKey, ANONYMOUS_NOTICE,
+  sanitizeId, maskKey, backups, restoreAll, purgeHistory, anonymousKey, ANONYMOUS_NOTICE, providerNotice,
+  listProfiles, saveProfile, deleteProfile, switchProfile, diffProfile,
 } from '../core.js';
 
 const C = {
@@ -184,13 +185,15 @@ function fuzzyProvider(query) {
   return hits.length > 1 ? hits : null;
 }
 
-async function resolveProviderInput(rawPid, selected = null) {
+async function resolveProviderInput(rawPid, selected = null, { allowEphemeral = true, title = 'Select provider' } = {}) {
   let pid = rawPid;
+  const has = id => allowEphemeral ? resolveProvider(id) : Object.hasOwn(state.providers, id);
   if (pid) {
-    if (resolveProvider(pid)) return pid;
+    if (has(pid)) return pid;
     const hit = fuzzyProvider(pid);
     if (Array.isArray(hit)) {
-      if(JSON_MODE) throw new Error('Ambiguous provider: '+hit.join(', '));
+      // Piped input to `key` is the key itself, never a menu choice.
+      if(JSON_MODE || !allowEphemeral && !process.stdin.isTTY) throw new Error('Ambiguous provider: '+hit.join(', '));
       const sel = await pick('Provider', hit.map(id => ({ id, label: `${id} — ${state.providers[id].label}` })));
       return sel?.id || null;
     }
@@ -199,12 +202,12 @@ async function resolveProviderInput(rawPid, selected = null) {
   }
   if(JSON_MODE) throw new Error('Explicit provider required with --json');
   const items = Object.keys(state.providers).map(id => ({ id, label: `${id} — ${state.providers[id].label}` }));
-  const sel = await pick('Select provider', items, { selected });
+  const sel = await pick(title, items, { selected });
   return sel?.id || null;
 }
 
 async function resolveModelInput(pid, rawModel, selected = null) {
-  const list = (await fetchModels(pid)) || [];
+  const list = (await fetchModels(pid, { freeOnly })) || [];
   if (rawModel) {
     if (!list.length) return rawModel;
     const hit = fuzzyOne(rawModel, list);
@@ -284,7 +287,8 @@ function printProviders() {
   const provs = publicProviders();
   if (JSON_MODE) return console.log(JSON.stringify(provs, null, 2));
   for (const [pid, p] of Object.entries(provs)) {
-    console.log(`  ${c('bold', pid.padEnd(13))} ${p.label}  ${c('dim', p.baseUrl)}  ${p.hasKey ? c('green', 'key✓') : c('dim', 'no key')}`);
+    const tag = p.hasKey ? c('green', 'key✓') : p.freeTier ? c('cyan', p.keyRequired ? 'free tier (key needed)' : 'free (no key)') : c('dim', 'no key');
+    console.log(`  ${c('bold', pid.padEnd(13))} ${p.label}  ${c('dim', p.baseUrl)}  ${tag}`);
   }
 }
 
@@ -451,12 +455,13 @@ function openBrowser(url) {
 // ---------- CLI parse & dispatch ----------
 
 const rawArgs = process.argv.slice(2);
-let JSON_MODE=false, dryRun=false, includeMissing=false, expectedPlan;
+let JSON_MODE=false, dryRun=false, includeMissing=false, freeOnly=false, expectedPlan;
 const pos = [];
 for (const a of rawArgs) {
   if (a === '--json') JSON_MODE = true;
   else if(a==='--dry-run') dryRun=true;
   else if(a==='--include-missing')includeMissing=true;
+  else if(a==='--free')freeOnly=true;
   else if(a.startsWith('--revision='))expectedPlan=a.slice(11);
   else pos.push(a);
 }
@@ -482,7 +487,8 @@ ${c('bold', 'API Keys & Providers')}
   modelcfg key <provider> [key]         set/update key (prompted if omitted; empty clears)
   modelcfg key-rm <provider> [--purge]  clear key (--purge also deletes snapshots)
   modelcfg providers                    list providers
-  modelcfg models [provider]            list models (interactive provider pick if omitted)
+  modelcfg models [provider] [--free]   list models (--free filters free models)
+  modelcfg profile [ls|save|use|diff|rm] [name]  save and switch multi-agent profiles
   modelcfg add <pid> [url=.. anthropic_url=.. key=..]  add/update provider
   modelcfg set <pid> [same as add]      update provider
   modelcfg reset <provider>             reset a built-in preset to defaults
@@ -509,7 +515,7 @@ ${c('dim', 'aliases: cc/claude-code, codex-cli, open-code, claw, copilot-cli, qw
 `;
 
 const VERBS = new Set([
-  'telemetry','doctor','diff','history','all','ls', 'list', 'providers', 'ps', 'models', 'keys', 'key', 'set-key', 'key-rm', 'unset-key',
+  'telemetry','doctor','diff','history','profile','profiles','all','ls', 'list', 'providers', 'ps', 'models', 'keys', 'key', 'set-key', 'key-rm', 'unset-key',
   'test', 'update', 'self-update', 'upgrade', 'restore', 'undo', 'backups', 'bak',
   'use', 'use-all', 'set', 'add', 'reset', 'rm', 'remove', 'ui', 'web', 'serve',
   'help', '-h', '--help', '-v', '--version',
@@ -522,7 +528,7 @@ let keepAlive = false;
 
 async function main() {
 try {
-  if(dryRun && !['diff','restore','undo','all','use','use-all'].includes(cmd) && !Object.hasOwn(adapters,resolveAgentId(cmd)))throw new Error('Dry run supports switch, undo and restore only');
+  if(dryRun && !['diff','restore','undo','all','use','use-all','profile'].includes(cmd) && !Object.hasOwn(adapters,resolveAgentId(cmd)))throw new Error('Dry run supports switch, profile use, undo and restore only');
   if(cmd==='telemetry'){
     if(args.length>1)throw Error('Use telemetry on, off or status');
     const status=preference(STATE_DIR,args[0]);
@@ -545,6 +551,59 @@ try {
     if(JSON_MODE)console.log(JSON.stringify(rows,null,2));
     else if(!rows.length)console.log('No changes yet');
     else for(const r of rows)console.log(r.id+'  '+new Date(r.at).toISOString()+'  '+r.action+'  '+r.files.length+' files');
+  } else if (cmd === 'profile' || cmd === 'profiles') {
+    const sub = cmd === 'profiles' ? 'ls' : (args[0] || 'ls');
+    const name = cmd === 'profiles' ? args[0] : args[1];
+    if (sub === 'ls' || sub === 'list') {
+      if (dryRun) throw new Error('Dry run is not supported for profile list');
+      const rows = listProfiles();
+      if (JSON_MODE) console.log(JSON.stringify(rows, null, 2));
+      else {
+        const keys = Object.keys(rows);
+        if (!keys.length) console.log(c('dim', 'no profiles saved'));
+        for (const k of keys) {
+          const pairs = Object.entries(rows[k].agents).map(([a, v]) => `${a}=${v.provider}/${v.model}`).join(', ');
+          console.log(`  ${c('bold', k.padEnd(14))} ${c('dim', pairs)}`);
+        }
+      }
+    } else if (sub === 'save') {
+      if (dryRun) throw new Error('Dry run is not supported for profile save');
+      if (!name) throw new Error('usage: profile save <name>');
+      const saved = saveProfile(name);
+      if (JSON_MODE) console.log(JSON.stringify({ ok: true, ...saved }, null, 2));
+      else console.log(`  ${c('green', '✓')} profile ${c('bold', saved.name)} saved (${Object.keys(saved.profile.agents).length} agents)`);
+      if (!JSON_MODE) for (const s of saved.skipped) console.log(c('amber', `Not saved · ${s.label} ${s.reason}`));
+    } else if (sub === 'use' || sub === 'apply') {
+      if (!name) throw new Error('usage: profile use <name>');
+      const change = switchProfile(name, { dryRun, includeMissing, expectedPlan });
+      const usedPids = new Set(change.result.map(r => r.provider));
+      for (const pid of usedPids) {
+        const prov = resolveProvider(pid);
+        if (prov && !prov.key && anonymousKey(prov)) console.error(c('amber', ANONYMOUS_NOTICE));
+      }
+      if (JSON_MODE && !dryRun) for (const u of change.unsupported) console.error('Left unchanged · ' + u.label + ' ' + u.reason);
+      if (JSON_MODE && !dryRun) return console.log(JSON.stringify(change.result, null, 2));
+      for (const row of change.result) if (!JSON_MODE) console.log('  ' + row.label + ' → ' + row.provider + '/' + row.model + ' · ' + row.status);
+      showPlan(change);
+    } else if (sub === 'diff') {
+      if (!name) throw new Error('usage: profile diff <name>');
+      const d = diffProfile(name);
+      const plan = switchProfile(name, { dryRun: true, includeMissing });
+      if (JSON_MODE) return console.log(JSON.stringify({ ...d, ...plan }, null, 2));
+      for (const ch of d.changes) {
+        const prev = ch.from ? `${ch.from.provider}/${ch.from.model}` : '(not set)';
+        console.log(`  ${c('bold', ch.label.padEnd(11))} ${c('dim', prev)} → ${c('cyan', ch.to.provider + '/' + ch.to.model)}`);
+      }
+      for (const u of d.unchanged) console.log(`  ${c('dim', u.label.padEnd(11) + ' ' + u.current.provider + '/' + u.current.model + ' (unchanged)')}`);
+      showPlan(plan);
+    } else if (sub === 'rm' || sub === 'remove') {
+      if (dryRun) throw new Error('Dry run is not supported for profile rm');
+      if (!name || !deleteProfile(name)) throw new Error(`unknown profile: ${name || ''}`);
+      if (JSON_MODE) console.log(JSON.stringify({ ok: true, name }));
+      else console.log(`  ${c('green', '✓')} removed profile ${name}`);
+    } else {
+      throw new Error(`usage: profile <ls|save|use|diff|rm> [name]`);
+    }
   } else if(cmd==='diff'){
     dryRun=true;
     if(!args.length){const row=history()[0];if(row)showPlan(row);else console.log(JSON_MODE?'null':'No changes yet');}
@@ -566,8 +625,8 @@ try {
   } else if (cmd === 'key' || cmd === 'set-key') {
     const rawPid = args[0];
     if (!rawPid) throw new Error('usage: key <provider> [api-key]');
-    const pid = state.providers[rawPid] ? rawPid : fuzzyProvider(rawPid);
-    if (!pid || Array.isArray(pid)) throw new Error(`unknown provider: ${rawPid}`);
+    const pid = await resolveProviderInput(rawPid, null, { allowEphemeral: false });
+    if (!pid) return;
     let k = args.slice(1).join(' ');
     if (!k) {
       const typed = await askSecret('key (hidden, empty clears): ');
@@ -579,32 +638,28 @@ try {
   } else if (cmd === 'key-rm' || cmd === 'unset-key') {
     const rawPid = args.find(a => a !== '--purge');
     if (!rawPid) throw new Error('usage: key-rm <provider>');
-    const pid = state.providers[rawPid] ? rawPid : fuzzyProvider(rawPid);
-    if (!pid || Array.isArray(pid)) throw new Error(`unknown provider: ${rawPid}`);
+    const pid = await resolveProviderInput(rawPid, null, { allowEphemeral: false });
+    if (!pid) return;
     const oldKey = state.providers[pid].key;
     setProvider(pid, { key: '' });
     console.log(`  ${c('green', '✓')} ${pid} key cleared`);
     if (args.includes('--purge')) reportPurge(purgeHistory([oldKey]));
     else if (oldKey) console.log(c('dim', `  History snapshots may still hold it. Delete them with: ${PKG.name} history purge`));
   } else if (cmd === 'models') {
-    let pid = args[0];
-    if (!pid) {
-      if (JSON_MODE) throw new Error('usage: models <provider> --json');
-      const items = Object.keys(state.providers).map(id => ({ id, label: `${id} — ${state.providers[id].label}` }));
-      const sel = await pick('Select provider', items);
-      pid = sel?.id || null;
-    } else if (!resolveProvider(pid)) {
-      const hit = fuzzyProvider(pid);
-      if (typeof hit === 'string') pid = hit;
-    }
+    const rawPid = args[0];
+    if (!rawPid && JSON_MODE) throw new Error('usage: models <provider> --json');
+    const pid = await resolveProviderInput(rawPid);
     if (pid) {
-      if (!resolveProvider(pid)) throw new Error(`unknown provider: ${pid}`);
-      const list = (await fetchModels(pid, { refresh: true, probeNoKey: true })) || [];
+      const list = (await fetchModels(pid, { refresh: true, probeNoKey: true, freeOnly })) || [];
       const meta = modelMeta(pid);
+      const freeSet = new Set(meta.freeModels || []);
+      const notice = providerNotice(resolveProvider(pid));
       if (JSON_MODE) {
-        console.log(JSON.stringify({ provider: pid, models: list, ...meta }, null, 2));
+        console.log(JSON.stringify({ provider: pid, models: list, ...meta, ...(notice ? { notice: notice.note } : {}) }, null, 2));
       } else {
-        list.forEach(m => console.log('  ' + m));
+        list.forEach(m => console.log('  ' + m + (freeSet.has(m) ? c('green', ' [free]') : '')));
+        if (freeOnly && !list.length && notice?.freeTier && !meta.error) console.error(c('dim', '  No :free-tagged models returned; check free-tier rate limits for ' + pid));
+        if (notice?.note) console.error(c('dim', '  ' + notice.note));
         console.error(c('dim', meta.error ? `${list.length} models (${meta.error})` : `${list.length} models`));
       }
     }
@@ -619,15 +674,9 @@ try {
       agent = maybeAgent;
       pid = cur.provider;
       model = model || cur.model;
-    }
-    if (!pid) {
-      if (JSON_MODE) throw new Error('usage: test <provider|agent> [model] --json');
-      const items = Object.keys(state.providers).map(id => ({ id, label: `${id} — ${state.providers[id].label}` }));
-      const sel = await pick('Select provider to test', items);
-      if (sel) pid = sel.id;
-    } else if (!resolveProvider(pid)) {
-      const hit = fuzzyProvider(pid);
-      if (typeof hit === 'string') pid = hit;
+    } else {
+      if (!pid && JSON_MODE) throw new Error('usage: test <provider|agent> [model] --json');
+      pid = await resolveProviderInput(pid, null, { title: 'Select provider to test' });
     }
     if (pid) {
       if (!model) {

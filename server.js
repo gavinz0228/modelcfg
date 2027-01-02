@@ -5,10 +5,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  HOME,
+  HOME,state,
   publicProviders, setProvider, deleteProvider, resetPreset, resolveProvider,
   fetchModels, modelMeta, pingProvider,
   adapters, agentStatus, backups, restore, history, switchAgents, reloadState, purgeHistory,
+  listProfiles, saveProfile, deleteProfile, switchProfile, diffProfile,
 } from './core.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -83,15 +84,59 @@ async function handleApi(req, res, url) {
       mode: 'local', stamp:snapshot,
       providers: publicProviders(),
       agents: agentStatus(),
+      profiles: listProfiles(),
       backupCount: backups().length, historyCount:history().length,
     });
+  }
+
+  if (pathname === '/api/profiles' && req.method === 'GET') {
+    return sendJson(res, { profiles: listProfiles() });
+  }
+
+  if ((m = pathname.match(/^\/api\/profiles\/([^/]+)\/diff$/)) && req.method === 'GET') {
+    const name = decodeURIComponent(m[1]);
+    try { return sendJson(res, diffProfile(name)); }
+    catch (e) { return sendJson(res, { error: e.message }, e.statusCode || 404); }
+  }
+
+  if ((m = pathname.match(/^\/api\/profiles\/([^/]+)\/use$/)) && req.method === 'POST') {
+    const name = decodeURIComponent(m[1]);
+    const body = await readBody(req);
+    try {
+      const change = switchProfile(name, { dryRun: body.dryRun === true, expectedPlan: body.revision, includeMissing: body.includeMissing === true });
+      return sendJson(res, { ...change, ok: true, results: change.result, agents: agentStatus(), backupCount: backups().length });
+    } catch (e) {
+      return sendJson(res, { error: e.message }, e.statusCode || 422);
+    }
+  }
+
+  if ((m = pathname.match(/^\/api\/profiles\/([^/]+)$/)) && req.method === 'PUT') {
+    const name = decodeURIComponent(m[1]);
+    const body = await readBody(req);
+    try {
+      const saved = saveProfile(name, { stamp, agents: body.agents });
+      return sendJson(res, { ok: true, ...saved, profiles: listProfiles(), stamp: configStamp() });
+    } catch (e) {
+      return sendJson(res, { error: e.message }, e.statusCode || 400);
+    }
+  }
+
+  if ((m = pathname.match(/^\/api\/profiles\/([^/]+)$/)) && req.method === 'DELETE') {
+    const name = decodeURIComponent(m[1]);
+    try {
+      if (!deleteProfile(name, stamp)) return sendJson(res, { error: 'unknown profile' }, 404);
+      return sendJson(res, { ok: true, profiles: listProfiles(), stamp: configStamp() });
+    } catch (e) {
+      return sendJson(res, { error: e.message }, e.statusCode || 400);
+    }
   }
 
   if ((m = pathname.match(/^\/api\/models\/([^/]+)$/)) && req.method === 'GET') {
     const pid = decodeURIComponent(m[1]);
     if (!resolveProvider(pid)) return sendJson(res, { error: 'unknown provider' }, 404);
     const refresh = url.searchParams.get('refresh') === '1' || url.searchParams.get('refresh') === 'true';
-    const models = (await fetchModels(pid, { refresh })) || [];
+    const freeOnly = url.searchParams.get('free') === '1' || url.searchParams.get('free') === 'true';
+    const models = (await fetchModels(pid, { refresh, freeOnly })) || [];
     return sendJson(res, { provider: pid, models, ...modelMeta(pid) });
   }
 
@@ -159,6 +204,13 @@ async function handleApi(req, res, url) {
     } catch (e) {
       return sendJson(res, { ok: false, error: e.message }, 502);
     }
+  }
+
+  if (pathname === '/api/history/purge' && req.method === 'POST') {
+    if(stamp!==undefined && stamp!==configStamp())
+      return sendJson(res,{error:'Configuration changed. Refresh and review your edits.'},409);
+    const purged = purgeHistory(Object.values(state.providers).map(p => p.key));
+    return sendJson(res, { ok: true, ...purged, historyCount: history().length, backupCount: backups().length });
   }
 
   if (pathname === '/api/backups' && req.method === 'GET') {
