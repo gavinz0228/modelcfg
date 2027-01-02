@@ -2,7 +2,7 @@ import { paths } from '../compatibility/detect.js';
 import { readJson, writeJson } from '../safety/transaction.js';
 import { ownKey } from '../safety/credentials.js';
 import { sanitizeId, normUrl, PRESETS } from '../providers/index.js';
-import { route } from '../providers/protocols.js';
+import { route, anonymousKey } from '../providers/protocols.js';
 
 export default {
   label: 'OpenCode',
@@ -49,7 +49,7 @@ export default {
         const modelsMap = { ...(prev.models || {}) };
         if (!modelsMap[model]) modelsMap[model] = { name: model };
         options.baseURL = url;
-        if (!options.apiKey && !builtin) options.apiKey = 'x';
+        if (!options.apiKey && !builtin) options.apiKey = anonymousKey(prov) || 'x';
         j[group][sid] = {
           ...prev,
           ...(modern?{package:protocol==='anthropic'?'@opencode/ai/providers/anthropic':generic}:

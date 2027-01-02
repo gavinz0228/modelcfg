@@ -1,6 +1,6 @@
 import {configStamp,checkFormat,HOME,p,STATE_FILE,STATE_DIR,registerFiles,readJson,writeJson,transaction} from '../safety/transaction.js';
 import {clearCredentials} from '../safety/credentials.js';
-import {route,defaultRoute,anthropicRoot,isOfficialAnthropic,hostOf,chatModelFirst} from './protocols.js';
+import {anonymousKey,route,defaultRoute,anthropicRoot,isOfficialAnthropic,hostOf,chatModelFirst} from './protocols.js';
 export * from './protocols.js';
 const legacy=p('.llm-switcher/state.json');
 registerFiles([legacy]);
@@ -16,6 +16,7 @@ const PRESETS = {
   deepseek: { label: 'DeepSeek',         baseUrl: 'https://api.deepseek.com/v1', api: 'openai',   key: '' },
   minimax:  { label: 'MiniMax',          baseUrl: 'https://api.minimax.io/v1',  api: 'openai',    key: '' },
   nvidia:   { label: 'NVIDIA NIM',       baseUrl: 'https://integrate.api.nvidia.com/v1', api: 'openai', key: '' },
+  kilo:     { label: 'Kilo Gateway (free)', baseUrl: 'https://api.kilo.ai/api/gateway', api: 'openai', key: '' },
   'openai-codex': { label: 'OpenAI Codex (OAuth)', baseUrl: 'https://chatgpt.com/backend-api/codex', api: 'openai', key: '' },
 };
 
@@ -238,7 +239,7 @@ async function fetchModels(pid, { refresh = false, probeNoKey = false } = {}) {
 
   // Known cloud presets without an API key cannot list models; skip the guaranteed 401
   // unless explicitly probing. Custom endpoints (even remote) are still probed.
-  if (!prov.key && isPreset(pid) && !isLocalUrl(prov.baseUrl) && !probeNoKey) {
+  if (!prov.key && isPreset(pid) && !isLocalUrl(prov.baseUrl) && !anonymousKey(prov) && !probeNoKey) {
     modelCache.set(pid, { at: Date.now(), models: [], error: 'API key not set', reason: 'no_key' });
     return [];
   }
@@ -269,7 +270,9 @@ async function fetchModels(pid, { refresh = false, probeNoKey = false } = {}) {
       }
       const j = await res.json();
       const raw = Array.isArray(j) ? j : (j.data || j.models || j.result || []);
-      const list = chatModelFirst([...new Set(raw.map(m=>typeof m==='string'?m:m?.id).filter(m=>typeof m==='string' && m.trim()))]);
+      // Without a key only the free models answer, so do not offer the others.
+      const usable = !prov.key && anonymousKey(prov) ? raw.filter(m=>m?.isFree) : raw;
+      const list = chatModelFirst([...new Set(usable.map(m=>typeof m==='string'?m:m?.id).filter(m=>typeof m==='string' && m.trim()))]);
       if(inFlightModels.get(pid)===task) modelCache.set(pid, { at: Date.now(), models: list, error: null, reason: null });
       return list;
     } catch (e) {
@@ -322,7 +325,7 @@ async function pingProvider(pid, model, { agent } = {}) {
   if (!prov) throw new Error(`unknown provider: ${pid}`);
   if (!prov.baseUrl) throw new Error(`${pid} has no baseUrl configured`);
   if (!model) throw new Error(`model is required to test ${pid}`);
-  if (!prov.key && isPreset(pid) && !isLocalUrl(prov.baseUrl)) {
+  if (!prov.key && isPreset(pid) && !isLocalUrl(prov.baseUrl) && !anonymousKey(prov)) {
     throw new Error(`API key not set for ${pid} (run: modelcfg key ${pid})`);
   }
   const target = agent ? route(agent, pid, prov) : defaultRoute(prov);
@@ -336,7 +339,7 @@ async function pingProvider(pid, model, { agent } = {}) {
   if (anthropic) {
     headers['anthropic-version'] = '2023-06-01';
     // Claude Code sends gateway tokens as a bearer token.
-    if (agent === 'claude' && !isOfficialAnthropic(prov)) headers.authorization = 'Bearer ' + (prov.key || 'modelcfg-no-key');
+    if (agent === 'claude' && !isOfficialAnthropic(prov)) headers.authorization = 'Bearer ' + (prov.key || anonymousKey(prov) || 'modelcfg-no-key');
     else headers['x-api-key'] = prov.key || '';
   } else if (prov.key) {
     headers.authorization = 'Bearer ' + prov.key;

@@ -2,7 +2,7 @@ import { paths } from '../compatibility/detect.js';
 import { readText, readJson, writeJson } from '../safety/transaction.js';
 import { ownKey } from '../safety/credentials.js';
 import { isLocalUrl, normUrl, PRESETS } from '../providers/index.js';
-import { route } from '../providers/protocols.js';
+import { route, anonymousKey } from '../providers/protocols.js';
 
 const PI_BUILTIN_PROVIDERS = new Set(['anthropic', 'openai', 'openai-codex', 'google', 'groq', 'openrouter', 'deepseek', 'xai', 'mistral']);
 
@@ -67,7 +67,7 @@ export default {
         nextEntry.apiKey = prov.key;
         ownKey(pid,mjp,['providers',pid,'apiKey'],prov.key);
       }
-      else if (!nextEntry.apiKey && isLocalUrl(prov.baseUrl)) nextEntry.apiKey = pid;
+      else if (!nextEntry.apiKey && (isLocalUrl(prov.baseUrl) || anonymousKey(prov))) nextEntry.apiKey = anonymousKey(prov) || pid;
       mj.providers[pid] = nextEntry;
       writeJson(mjp, mj);
     }

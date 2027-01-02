@@ -2,7 +2,7 @@ import { paths } from '../compatibility/detect.js';
 import { readJson, writeJson } from '../safety/transaction.js';
 import { ownKey,isManaged } from '../safety/credentials.js';
 import { normUrl, stripV1, state, PRESETS } from '../providers/index.js';
-import { endpoints, route, isOfficialAnthropic } from '../providers/protocols.js';
+import { endpoints, route, isOfficialAnthropic, anonymousKey } from '../providers/protocols.js';
 
 // Without a credential of its own, Claude Code sends the claude.ai login to ANTHROPIC_BASE_URL.
 export const NO_KEY_TOKEN = 'modelcfg-no-key';
@@ -40,7 +40,8 @@ export default {
       const old=s.env?.[name];
       if(!old)continue;
       const external=current!==normUrl(stripV1(base));
-      const managed=isManaged(fp,['env',name],old) || old===NO_KEY_TOKEN;
+      const managed=isManaged(fp,['env',name],old) || old===NO_KEY_TOKEN ||
+        (name==='ANTHROPIC_AUTH_TOKEN' && old==='anonymous');
       if(!managed && (external || (prov.key && old!==prov.key)))throw new Error('Existing Claude credentials conflict with the new endpoint');
       if(managed && (external || prov.key || name==='ANTHROPIC_AUTH_TOKEN'))delete s.env[name];
     }
@@ -57,7 +58,7 @@ export default {
         s.env.ANTHROPIC_AUTH_TOKEN=prov.key;
         ownKey(pid,fp,['env','ANTHROPIC_AUTH_TOKEN'],prov.key);
       } else if (!s.env.ANTHROPIC_AUTH_TOKEN && !s.env.ANTHROPIC_API_KEY) {
-        s.env.ANTHROPIC_AUTH_TOKEN=NO_KEY_TOKEN;
+        s.env.ANTHROPIC_AUTH_TOKEN=anonymousKey(prov) || NO_KEY_TOKEN;
       }
     } else if (s.env) {
       delete s.env.ANTHROPIC_BASE_URL;

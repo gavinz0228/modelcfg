@@ -63,6 +63,11 @@ const NAMES = { chat: 'Chat Completions', responses: 'Responses', anthropic: 'An
 // Agents with their own sign-in for the ChatGPT backend; the others cannot use it.
 const CODEX_OAUTH = new Set(['codex', 'pi']);
 
+// Kilo serves its free models to anonymous callers. It takes no Authorization header
+// or 'Bearer anonymous', and answers 401 to any other placeholder.
+export const anonymousKey = prov => (hostOf(prov?.baseUrl) === 'api.kilo.ai' ? 'anonymous' : '');
+export const ANONYMOUS_NOTICE = 'Kilo free models need no key. Prompts and code may be logged or used for training; do not send anything confidential.';
+
 export function unsupported(message) {
   return Object.assign(new Error(message), { code: 'UNSUPPORTED' });
 }

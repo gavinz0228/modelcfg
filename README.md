@@ -201,6 +201,7 @@ Messages. `all` leaves incompatible agents unchanged and says why.
 | OpenAI | yes | yes | |
 | DeepSeek, MiniMax | yes | yes | yes, at `/anthropic` |
 | NVIDIA NIM | yes | | |
+| Kilo Gateway | yes | yes | yes |
 | OpenAI Codex (OAuth) | | yes (Codex and pi only) | |
 
 Custom endpoints are assumed to serve all three. Narrow that with
@@ -214,12 +215,16 @@ placeholder token so your claude.ai login is not sent there.
 ## Providers
 
 Built-in presets: Ollama, LM Studio, omlx, Anthropic, OpenAI, DeepSeek, MiniMax, NVIDIA NIM,
-OpenAI Codex (OAuth). Add/edit/remove via CLI (`modelcfg add`) or the Web UI; state lives
+Kilo Gateway, OpenAI Codex (OAuth). Add/edit/remove via CLI (`modelcfg add`) or the Web UI; state lives
 in `~/.modelcfg/state.json`.
 
 - Local services (Ollama / LM Studio / omlx) are health-checked and their model list
   is fetched from `GET /v1/models`.
-- Cloud providers need an API key (CLI `modelcfg key` or the Web UI).
+- Cloud providers need an API key (CLI `modelcfg key` or the Web UI), except Kilo Gateway.
+- Kilo Gateway's free models work without an account: `modelcfg claude kilo/kilo-auto/free`.
+  Without a key only free models are listed. They are rate limited per IP address, and
+  prompts and code may be logged or used for training, so do not send anything confidential.
+  Hermes cannot be switched to Kilo yet.
 
 ## Local HTTP API
 

@@ -2,7 +2,7 @@ import { paths, validateNative } from '../compatibility/detect.js';
 import { readJson, writeJson } from '../safety/transaction.js';
 import { ownKey } from '../safety/credentials.js';
 import { sanitizeId, normUrl, isLocalUrl, PRESETS } from '../providers/index.js';
-import { route } from '../providers/protocols.js';
+import { route, anonymousKey } from '../providers/protocols.js';
 
 const BUILTIN = new Set(['anthropic', 'openai']);
 
@@ -30,7 +30,7 @@ export default {
     const existing = j.models?.providers?.[sid];
     // Without a key, leave a built-in provider to OpenClaw's own credentials.
     const builtin = BUILTIN.has(sid) && !prov.key && normUrl(prov.baseUrl) === normUrl(PRESETS[sid].baseUrl);
-    const placeholder = isLocalUrl(prov.baseUrl) ? 'local' : undefined;
+    const placeholder = isLocalUrl(prov.baseUrl) ? 'local' : anonymousKey(prov) || undefined;
 
     if (!existing && !builtin) {
       j.models = j.models || {};
