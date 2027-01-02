@@ -1,6 +1,6 @@
 # Maintainer: gavinz0228
 pkgname=modelcfg
-pkgver=0.5.0
+pkgver=0.6.0
 pkgrel=1
 pkgdesc="Switch the LLM provider/model for all your coding agents (pi, Codex CLI, OpenCode, Hermes, Claude Code, OpenClaw)"
 arch=(any)
@@ -8,7 +8,7 @@ url="https://github.com/gavinz0228/modelcfg"
 license=(MIT)
 depends=(nodejs)
 source=("$pkgname-$pkgver.zip::$url/releases/download/v$pkgver/$pkgname-$pkgver.zip")
-sha256sums=('70a6c45b6e08176fe301960cbac30eb68b74ba01ee3b0f045aad65ced05885b9')
+sha256sums=('e02933d47c0a3c6e4a61cb00f4ba11545c26a1c68626288d4d0894f8e2049991')
 
 package() {
   cd "$srcdir"
