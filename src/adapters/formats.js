@@ -94,27 +94,53 @@ function hermesDoc(text) {
   if(doc.has('model') && !yaml.isMap(doc.get('model',true)))fail();
   return doc;
 }
+export function readHermesProviders(text) {
+  const js=hermesDoc(text).toJS()??{};
+  return {providers:js.providers??{},legacy:Array.isArray(js.custom_providers)?js.custom_providers:[]};
+}
 export function readHermesYaml(text) {
   const doc=hermesDoc(text);
   const model=doc.getIn(['model','default']);
   return model?{model,provider:doc.getIn(['model','provider'])??null}:null;
 }
-export function updateHermesYaml(text,model,provider) {
+// Replace or remove scalars in place. Anything that adds a node re-serializes the document.
+// A second parse must give the intended tree either way.
+function editHermesYaml(text,edits) {
   const doc=hermesDoc(text);
   const updates=[];
-  let insert=false;
-  for(const [key,value] of Object.entries({default:model,provider})) {
-    const path=['model',key];
+  let rewrite=false;
+  for(const [path,value] of edits) {
+    for(let i=1;i<path.length;i++) {
+      const parent=doc.getIn(path.slice(0,i),true);
+      if(parent===undefined || yaml.isScalar(parent)&&parent.value===null) {
+        if(value===undefined)break;
+        doc.setIn(path.slice(0,i),doc.createNode({}));
+        rewrite=true;
+      } else if(!yaml.isMap(parent)||parent.anchor)fail();
+      else if(!parent.items.length)parent.flow=false;
+    }
     const scalar=doc.getIn(path,true);
-    if(scalar) {
+    if(value===undefined) {
+      if(scalar!==undefined) { doc.deleteIn(path); rewrite=true; }
+    } else if(scalar) {
       if(!yaml.isScalar(scalar)||scalar.anchor||typeof scalar.value!=='string')fail();
-      if(scalar.value!==value) updates.push([scalar.range[0],scalar.range[1],JSON.stringify(value)]);
-    } else insert=true;
-    doc.setIn(path,value);
+      if(scalar.value!==value && scalar.range) updates.push([scalar.range[0],scalar.range[1],JSON.stringify(value)]);
+      doc.setIn(path,value);
+    } else {
+      rewrite=true;
+      doc.setIn(path,value);
+    }
   }
   let result=text;
-  if(insert) result=doc.toString({lineWidth:0}).replace(/\n/g,text.includes('\r\n')?'\r\n':'\n');
+  if(rewrite) result=doc.toString({lineWidth:0}).replace(/\n/g,text.includes('\r\n')?'\r\n':'\n');
   else for(const [start,end,v] of updates.sort((a,b)=>b[0]-a[0])) result=result.slice(0,start)+v+result.slice(end);
   if(!isDeepStrictEqual(doc.toJS(),hermesDoc(result).toJS()))fail();
   return result;
 }
+/** `entry` is {id, fields} for a providers: block; a field set to undefined is removed. */
+export function updateHermesYaml(text,model,provider,entry) {
+  const edits=[[['model','default'],model],[['model','provider'],provider]];
+  for(const [key,value] of Object.entries(entry?.fields??{})) edits.push([['providers',entry.id,key],value]);
+  return editHermesYaml(text,edits);
+}
+export const removeHermesValue=(text,keys)=>editHermesYaml(text,[[keys,undefined]]);

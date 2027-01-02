@@ -125,7 +125,7 @@ test('05 | Web updates preserve providers added by the CLI after server startup'
 
 test('06 | Clearing a managed key and reapplying removes its active copies', async () => {
   const {cli,read,file}=fixture();
-  const list=['.pi/agent/models.json','.pi/agent/auth.json','.config/opencode/opencode.json','.hermes/auth.json','.clawdbot/clawdbot.json'];
+  const list=['.pi/agent/models.json','.pi/agent/auth.json','.config/opencode/opencode.json','.hermes/auth.json','.hermes/config.yaml','.clawdbot/clawdbot.json'];
   const copies=()=>list.filter(f=>fs.existsSync(file(f)) && read(f).includes(dummy));
   cli('add','review','url='+url,'key='+dummy);
   for(const id of ['pi','opencode','hermes','openclaw']) cli(id,'review/qwen-7b');

@@ -1,68 +1,70 @@
 import { paths } from '../compatibility/detect.js';
-import { stage, readText, readJson, writeJson } from '../safety/transaction.js';
-import { ownKey } from '../safety/credentials.js';
-import { sanitizeId, normUrl } from '../providers/index.js';
-import { readHermesYaml, updateHermesYaml } from './formats.js';
+import { stage, readText, readJson } from '../safety/transaction.js';
+import { ownKey, isManaged } from '../safety/credentials.js';
+import { sanitizeId, normUrl, state } from '../providers/index.js';
+import { readHermesYaml, readHermesProviders, updateHermesYaml } from './formats.js';
 import { route, unsupported, anonymousKey } from '../providers/protocols.js';
+
+// Providers Hermes knows by name, under the ids modelcfg uses for them.
+const BUILTIN = { deepseek: 'deepseek', lmstudio: 'lmstudio', openrouter: 'openrouter', nous: 'nous' };
+const PREFIX = 'modelcfg-';
+const slug = name => 'custom:' + String(name).trim().toLowerCase().replace(/ /g, '-');
+const ownEntry = e => /^(MODELCFG|LLM_SWITCHER)_/.test(e?.label ?? '');
+
+/** An endpoint the user already configured for this address, whose credential stays theirs. */
+function userEntry(config, prov) {
+  const same = e => normUrl(e?.base_url || e?.url || e?.api) === normUrl(prov.baseUrl) &&
+    (!prov.key || e.api_key === prov.key);
+  for (const [key, e] of Object.entries(config.providers))
+    if (!key.startsWith(PREFIX) && same(e)) return slug(key);
+  const legacy = config.legacy.find(e => e?.name && same(e));
+  return legacy ? slug(legacy.provider_key || legacy.name) : null;
+}
 
 export default {
   label: 'Hermes',
   configPath: '~/.hermes/config.yaml + auth.json',
   read() {
     const raw=readText(paths.hermes[0]);
-    return raw===null ? null : readHermesYaml(raw);
+    const current=raw===null ? null : readHermesYaml(raw);
+    const pid=current?.provider?.startsWith('custom:'+PREFIX) ? current.provider.slice(('custom:'+PREFIX).length) : null;
+    const known=pid && Object.keys(state.providers).find(id=>sanitizeId(id).toLowerCase()===pid);
+    return known ? {...current,provider:known} : current;
   },
   plan(pid, model, prov, info) {
     const {protocol}=route('hermes',pid,prov);
-    // Hermes rejects the custom provider name this adapter writes for a new endpoint.
-    if(anonymousKey(prov)) throw unsupported('cannot be pointed at Kilo by modelcfg yet');
-    const authPath = paths.hermes[1];
-    const auth = readJson(authPath) || { credential_pool: {} };
-    auth.credential_pool = auth.credential_pool || {};
-    const known = Object.keys(auth.credential_pool);
-    const direct = { deepseek: 'deepseek', lmstudio: 'lmstudio', openrouter: 'openrouter', nous: 'nous' };
-
-    let hid = known.find(k => k === direct[pid]) || known.find(k => k === pid);
-    if (!hid) {
-      const target = normUrl(prov.baseUrl);
-      hid = known.find(k => (auth.credential_pool[k] || []).some(e => (!prov.key || e?.key===prov.key || e?.label==="MODELCFG_"+sanitizeId(pid).toUpperCase()) && normUrl(e?.base_url) === target));
-    }
-    if (!hid) {
-      hid = 'custom:' + sanitizeId(String(prov.baseUrl || pid).replace(/^https?:\/\//, '').replace(/[/.:]/g, '-'));
-    }
-
-    // A new custom entry is always read as Chat Completions.
-    if(protocol==='anthropic' && !known.includes(pid))
-      throw unsupported('can only use an Anthropic provider that Hermes already signed in to');
-    const pool=auth.credential_pool[hid]??[];
-    if(!Array.isArray(pool))throw new Error('Invalid Hermes credential pool');
-    const owned=pool.findIndex(e=>e.label==='MODELCFG_'+sanitizeId(pid).toUpperCase());
-    if(pool.length && owned<0 && prov.key && !pool.some(e=>e.key===prov.key && normUrl(e.base_url)===normUrl(prov.baseUrl)))throw new Error('Cannot replace a user-managed Hermes credential');
-    if (pool.length === 0) {
-      pool.push({
-        auth_type: 'api_key',
-        base_url: prov.baseUrl,
-        id: 'modelcfg-'+sanitizeId(pid),
-        label: 'MODELCFG_' + sanitizeId(pid).toUpperCase(),
-        priority: 0,
-        request_count: 0,
-        ...(prov.key ? { key: prov.key } : {}),
-      });
-    } else {
-      const entry = pool[owned>=0?owned:0];
-      if (prov.baseUrl && (entry.label?.startsWith('MODELCFG_') || entry.label?.startsWith('LLM_SWITCHER_') || !entry.base_url)) {
-        entry.base_url = prov.baseUrl;
-      }
-      if (prov.key && owned>=0) entry.key = prov.key;
-    }
-    auth.credential_pool[hid] = pool;
-    const idx=pool.findIndex(e=>e.label==='MODELCFG_'+sanitizeId(pid).toUpperCase());
-    if(prov.key && idx>=0)ownKey(pid,authPath,['credential_pool',hid,idx,'key'],prov.key);
-    writeJson(authPath, auth);
-
     const fp = paths.hermes[0];
     const raw = readText(fp)??'';
-    stage(fp,updateHermesYaml(raw,model,hid),['model.default','model.provider']);
-    return `config.yaml + credential pool updated (${hid})`;
+    const pools = readJson(paths.hermes[1])?.credential_pool ?? {};
+    const name = Object.hasOwn(BUILTIN,pid) ? BUILTIN[pid] : pid;
+    const pool = Object.hasOwn(pools,name) ? pools[name] : [];
+    if(!Array.isArray(pool))throw new Error('Invalid Hermes credential pool');
+
+    // Hermes signed in to this one itself: select it and leave its credentials alone.
+    if(pool.some(e=>!ownEntry(e))) {
+      if(prov.key && !pool.some(e=>(e.key??e.access_token)===prov.key && normUrl(e.base_url)===normUrl(prov.baseUrl)))
+        throw new Error('Cannot replace a user-managed Hermes credential');
+      stage(fp,updateHermesYaml(raw,model,name),['model.default','model.provider']);
+      return `config.yaml updated (${name})`;
+    }
+    if(protocol==='anthropic')
+      throw unsupported('can only use an Anthropic provider that Hermes already signed in to');
+
+    const config = readHermesProviders(raw);
+    const existing = userEntry(config,prov);
+    if(existing) {
+      stage(fp,updateHermesYaml(raw,model,existing),['model.default','model.provider']);
+      return `config.yaml updated (${existing})`;
+    }
+    const id = PREFIX+sanitizeId(pid).toLowerCase();
+    const keys = ['providers',id,'api_key'];
+    const old = config.providers[id]?.api_key;
+    const key = prov.key || anonymousKey(prov) || undefined;
+    if(old!==undefined && old!==key && old!=='anonymous' && !isManaged(fp,keys,old))
+      throw new Error('Cannot replace a user-managed Hermes credential');
+    const fields = {name:prov.label||pid,base_url:prov.baseUrl,default_model:model,api_key:key};
+    stage(fp,updateHermesYaml(raw,model,slug(id),{id,fields}),['model.default','model.provider','providers.'+id]);
+    ownKey(pid,fp,keys,prov.key);
+    return `config.yaml updated (${slug(id)})`;
   },
 };
